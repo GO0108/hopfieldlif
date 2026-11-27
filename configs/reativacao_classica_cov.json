@@ -1,0 +1,25 @@
+{
+  "name": "reativacao_classica_cov",
+  "protocol": "classic_noise",
+  "vanilla": {
+    "rule": "cov"
+  },
+  "noise_test": {
+    "from": "esquecimento",
+    "trials": 20,
+    "sweeps": 120,
+    "min_sweeps": 3,
+    "workers": 6,
+    "niveis": [
+      0,
+      0.1,
+      0.25,
+      0.5,
+      0.75,
+      1,
+      1.5,
+      2,
+      3
+    ]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "name": "calibracao_28",
+  "protocol": "calibrate_noise",
+  "lif": {
+    "gain": 30,
+    "sigma": 0,
+    "adapt": 0.5,
+    "rule": "hebb01n",
+    "w_glob": 0.1
+  },
+  "ext": {
+    "C": 100,
+    "J": 0.5,
+    "rate": 0
+  },
+  "calib": {
+    "noise": "nu_ext",
+    "values": [
+      4,
+      6,
+      8,
+      10,
+      12
+    ],
+    "cs": [
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.9,
+      1.0,
+      1.25,
+      1.5,
+      2.0
+    ],
+    "reps": 4,
+    "rest_s": 3.0,
+    "chunk": 12,
+    "workers": 4
+  },
+  "data": {
+    "res": 28,
+    "threshold": null
+  }
+}

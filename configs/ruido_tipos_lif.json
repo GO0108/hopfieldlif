@@ -1,0 +1,24 @@
+{
+  "name": "ruido_tipos_lif",
+  "protocol": "lif_noise",
+  "lif_noise": {
+    "from": "esquecimento",
+    "rests": 4,
+    "rest_s": 3.0,
+    "workers": 4,
+    "niveis": [
+      0,
+      0.1,
+      0.25,
+      0.5,
+      0.75,
+      1,
+      1.5,
+      2,
+      3
+    ],
+    "ruidos": [
+      "poisson"
+    ]
+  }
+}

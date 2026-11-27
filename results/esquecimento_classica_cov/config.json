@@ -1,0 +1,57 @@
+{
+  "data": {
+    "digits": [
+      1,
+      5,
+      7
+    ],
+    "threshold": 0.5,
+    "disjoint": true,
+    "path": "data/mnist.npz",
+    "seed": 2,
+    "n_cand": 2000,
+    "steps": 30000
+  },
+  "cue": {
+    "fraction": 0.5,
+    "seed": 1
+  },
+  "vanilla": {
+    "max_sweeps": 20,
+    "rule": "cov"
+  },
+  "lif": {
+    "sigma": 2,
+    "gain": 30,
+    "mu": 12,
+    "tau": 20,
+    "threshold": 20,
+    "reset": 10,
+    "refractory": 2,
+    "delay": 1.5,
+    "cue_amp": 1.2,
+    "t_cue": 0.1,
+    "T": 0.3,
+    "readout_window": 0.1,
+    "readout_spikes": 2,
+    "bin_s": 0.025,
+    "dt": 0.1,
+    "adapt": 0,
+    "tau_a": 300
+  },
+  "output": {
+    "results_dir": "results"
+  },
+  "metrics": {
+    "bin": 0.025,
+    "thr": 0.5,
+    "min_bins": 3,
+    "margin": 0.0,
+    "delta": 0.01
+  },
+  "name": "esquecimento_classica_cov",
+  "protocol": "classic_cycles",
+  "classic_test": {
+    "from": "esquecimento"
+  }
+}

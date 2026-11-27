@@ -1,0 +1,19 @@
+{
+  "name": "reativacao_classica_l07",
+  "protocol": "classic_noise",
+  "noise_test": {
+    "from": "versoes/esquecimento_l07",
+    "sigmas": [
+      0.0,
+      0.1,
+      0.2,
+      0.5,
+      1.0,
+      2.0
+    ],
+    "trials": 20,
+    "sweeps": 30,
+    "min_sweeps": 3,
+    "workers": 3
+  }
+}

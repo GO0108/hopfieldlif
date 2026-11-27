@@ -1,0 +1,10 @@
+{
+  "name": "esquecimento_classica_cov",
+  "protocol": "classic_cycles",
+  "classic_test": {
+    "from": "esquecimento"
+  },
+  "vanilla": {
+    "rule": "cov"
+  }
+}

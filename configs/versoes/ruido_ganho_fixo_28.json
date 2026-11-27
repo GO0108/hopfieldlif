@@ -1,0 +1,41 @@
+{
+  "name": "ruido_ganho_fixo_28",
+  "protocol": "calibrate_noise",
+  "lif": {
+    "gain": 35,
+    "sigma": 0,
+    "adapt": 0.5
+  },
+  "calib": {
+    "sigmas": [
+      3,
+      3.25,
+      3.5,
+      3.75,
+      4,
+      5,
+      6
+    ],
+    "cs": [
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.9,
+      1.0,
+      1.5,
+      2.0,
+      2.5
+    ],
+    "reps": 4,
+    "rest_s": 3.0,
+    "chunk": 11,
+    "workers": 3
+  },
+  "data": {
+    "res": 28,
+    "threshold": null
+  }
+}
