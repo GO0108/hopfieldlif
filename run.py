@@ -8,6 +8,7 @@ from itertools import product
 
 import numpy as np
 import pandas as pd
+from brian2 import mV
 
 from data import Data
 from evaluator import Evaluator, chi, overlap, pattern_events, rate, reactivations, sync
@@ -252,7 +253,7 @@ def cycles_seed(xi, plan, cfg):
 
 
 def run_cycles(cfg):
-    """O esquecimento na LIF: cada semente de cycles.seeds é uma rede (c⁰ do c0_plan, inibição sorteada pela semente),
+    """O esquecimento na LIF: cada semente de cycles.seeds é uma rede (c⁰ do c0_plan; a semente sorteia o ruído e a ordem das forças),
     em cycles.workers processos. Tabelas rest (seed, cycle, rep, mem, digit, c0, c, r, S, chi, n_ev, R) e test (seed, cycle,
     k, mem, digit, c0, c, m), com a semente de cada simulação."""
     cfg = cycle_params(cfg)
@@ -322,8 +323,14 @@ def escala_lif(cfg):
     return float(L["threshold"] - L["mu"]), float(E["C"] * E["J"] * L["tau"] / 1000)
 
 
+def _forcas(p, n, c=None):
+    """As forças de uma rede no teste de H1: as iniciais (c⁰) do esquecimento ou, com `c`, todas iguais a c."""
+    return np.full(n, float(c)) if c is not None else p.sort_values("mem").c0.to_numpy()
+
+
 def classic_noise(cfg):
-    """H1 na clássica: as redes e forças iniciais (c⁰) do esquecimento (noise_test.from, ou os ciclos da própria config),
+    """H1 na clássica: as redes e forças iniciais (c⁰) do esquecimento (noise_test.from, ou os ciclos da própria config;
+    com noise_test.c, todas as forças = c),
     sem pista, só com ruído sináptico: por rede, σ e sorteio, a clássica parte do repouso (tudo em −1) por `sweeps`
     varreduras (Hopfield.noise_rest) e converge se alguma memória tem m ≥ thr, a maior, por ≥ min_sweeps varreduras."""
     N = dict(cfg["noise_test"])
@@ -332,10 +339,10 @@ def classic_noise(cfg):
     scale = escala_classica(classic_net(cfg), data.xi)
     if "niveis" in N:                                                   # a grade relativa: σ = r × escala
         N["sigmas"] = [r * scale for r in N["niveis"]]
-    jobs = [(_noise_seed, ((data.xi, s, p.sort_values("mem").c0.to_numpy(), N, src["metrics"]["thr"], classic_net(cfg)),))
+    jobs = [(_noise_seed, ((data.xi, s, _forcas(p, len(data.xi), N.get("c")), N, src["metrics"]["thr"], classic_net(cfg)),))
             for s, p in c0_plan(src, data.digits).groupby("seed", sort=False)]
     df = pd.DataFrame(sum(pmap(jobs, N.get("workers", 1)), []))
-    return {"ruido": df.assign(rel=(df.sigma / scale).round(4))}
+    return {"ruido": df.assign(rel=(df.sigma / scale).round(4), c=N.get("c", np.nan))}
 
 
 def _lif_noise_seed(args):
@@ -343,10 +350,19 @@ def _lif_noise_seed(args):
     xi, s, c0, L, cfg = args
     b, cells, N = rest_batch(xi, c0, cfg, s), [np.flatnonzero(x > 0) for x in xi], xi.shape[1]
     rows = []
-    for kind, values in (("gauss", L.get("gauss", [])), ("poisson", L.get("poisson", []))):
+    E, ns0 = cfg["ext"], dict(b.ns)
+    for kind, values in (("gauss", L.get("gauss", [])), ("poisson", L.get("poisson", [])),
+                         ("difusao", L.get("difusao", []))):
         for v in values:
             st = seed_of("ruido_lif", s, kind, v)
-            k, n, t = b.rest(L["rest_s"], st, **(dict(sigma=v, rate=0) if kind == "gauss" else dict(sigma=0, rate=v)))
+            if kind == "difusao":       # gaussiano com a média e a variância da Poisson a ν = v: μ + CJτν, σ = J√(Cντ)
+                tau_s = cfg["lif"]["tau"] / 1000
+                b.ns = {**ns0, "mu": ns0["mu"] + E["C"] * E["J"] * tau_s * v * mV}
+                kw = dict(sigma=E["J"] * np.sqrt(E["C"] * v * tau_s), rate=0)
+            else:
+                kw = dict(sigma=v, rate=0) if kind == "gauss" else dict(sigma=0, rate=v)
+            k, n, t = b.rest(L["rest_s"], st, **kw)
+            b.ns = dict(ns0)
             for rep in range(b.K):
                 ev = reactivations(n[k == rep], t[k == rep], cells, L["rest_s"], n=N,
                                    **{key: cfg["metrics"][key] for key in EVENT_KW})
@@ -356,7 +372,8 @@ def _lif_noise_seed(args):
 
 
 def lif_noise(cfg):
-    """H1 na LIF com cada tipo de ruído: as redes e forças iniciais (c⁰) do esquecimento lif_noise.from, sem pista, em
+    """H1 na LIF com cada tipo de ruído: as redes e forças iniciais (c⁰) do esquecimento lif_noise.from (com
+    lif_noise.c, todas as forças = c), sem pista, em
     repousos de rest_s s com só ruído gaussiano (σ em mV, ν_ext = 0; lif_noise.gauss) ou só a entrada Poisson (ν_ext em
     Hz, σ = 0; lif_noise.poisson). Converge se o repouso tem ≥ 1 evento de reativação (como no h1)."""
     L = dict(cfg["lif_noise"])
@@ -368,11 +385,12 @@ def lif_noise(cfg):
         ruidos = L.get("ruidos", ["gauss", "poisson"])
         L["gauss"] = [r * gap for r in L["niveis"]] if "gauss" in ruidos else []
         L["poisson"] = [round(r * gap / per_hz, 6) for r in L["niveis"]] if "poisson" in ruidos else []
-    jobs = [(_lif_noise_seed, ((data.xi, s, p.sort_values("mem").c0.to_numpy(), L, src),))
+        L["difusao"] = [round(r * gap / per_hz, 6) for r in L["niveis"]] if "difusao" in ruidos else []
+    jobs = [(_lif_noise_seed, ((data.xi, s, _forcas(p, len(data.xi), L.get("c")), L, src),))
             for s, p in c0_plan(src, data.digits).groupby("seed", sort=False)]
     df = pd.DataFrame(sum(pmap(jobs, L.get("workers", 1)), []))
     rel = np.where(df.ruido == "gauss", df.nivel / gap, df.nivel * per_hz / gap)
-    return {"ruido": df.assign(rel=np.round(rel, 4))}
+    return {"ruido": df.assign(rel=np.round(rel, 4), c=L.get("c", np.nan))}
 
 
 def report_lif_noise(tables):

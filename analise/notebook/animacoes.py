@@ -131,6 +131,7 @@ def gif_esquecimento(esq, xi, digits, path, win=0.05, hold=4, fps=8, gap=2.0):
     (n − 1)·(G·c/N − k) mV (excitação menos a inibição global), contra os `gap` mV que faltam até o limiar (com a
     entrada Poisson, o potencial médio fica em ≈ 18 mV).
     Embaixo: o que cada pista recupera no fim do teste e m ao longo dos ciclos."""
+    gamma = float(esq["c"][0, 1] / esq["c"][0, 0])                       # c = c⁰·γ^ciclo
     cycles, P, N = esq["cycles"], len(xi), xi.shape[1]
     G, T, c50, kg = float(esq["G"]), float(esq["T"]), float(esq["c50"]), float(esq["k"])
     c = esq["c"]
@@ -219,7 +220,8 @@ def gif_esquecimento(esq, xi, digits, path, win=0.05, hold=4, fps=8, gap=2.0):
             grids[k].set_title(f"m = {num(m[k, j])}", fontsize=9, color="black" if m[k, j] >= 0.5 else "#e34948")
         for k, line in enumerate(lines):
             line.set_data(cycles[:j + 1], m[k, :j + 1])
-        title.set_text(f"ciclo {cycles[j]}: c = c⁰·0,88^{cycles[j]} (os pesos de cada memória caem 12% por ciclo) · "
+        title.set_text(f"ciclo {cycles[j]}: c = c⁰·{num(gamma)}^{cycles[j]} (os pesos de cada memória caem "
+                       f"{round(100 * (1 - gamma))}% por ciclo) · "
                        f"teste t = {1000 * (w + 1) * win:.0f} ms")
     return _save(fig, frame, len(frames), path, fps, dpi=60)
 
@@ -259,3 +261,57 @@ def gif_reativacao(repousos, xi, digits, T, path, c=None, bin=0.025, step=2, fps
         for q, line in enumerate(lines):
             line.set_data(tb[:k + 1], m[q, :k + 1])
     return _save(fig, frame, len(frames), path, fps)
+
+
+def gif_plano_fase(i, t, xi, digits, T, path, d_a, titulo, c=1.0, bin=0.025, smooth=4, rastro=12, fps=10):
+    """O plano de fase a_μ × A_μ animado, um painel por memória (a: fração da memória que disparou, média de
+    `smooth` janelas; A: a adaptação média, mV). A bolinha é o estado atual, a linha forte é o rastro recente e a fraca
+    é o caminho já percorrido; tracejado: A*, a adaptação em que o vale de a = 1 some. Embaixo, a_μ(t) com o cursor e
+    os eventos (faixas)."""
+    from .dinamica import PARAMS as P, atividade, delta
+    i, t = np.asarray(i, int), np.asarray(t, float)
+    tb, a, A = atividade(i, t, xi, T, bin=bin, d_a=d_a)
+    a = np.array([np.convolve(x, np.ones(smooth) / smooth, mode="same") for x in a])
+    n = (np.asarray(xi) > 0).sum(1)
+    A_crit = n * (P["G"] * c / P["N"] - P["k"]) - delta()
+    cells = [np.flatnonzero(x > 0) for x in xi]
+    ev = event_times(i, t, cells, T, n=xi.shape[1])
+    M, nbins = len(xi), a.shape[1]
+    fig = plt.figure(figsize=(10, 6))
+    gs = fig.add_gridspec(2, M, height_ratios=[2.4, 1])
+    top = [fig.add_subplot(gs[0, m]) for m in range(M)]
+    ax_t = fig.add_subplot(gs[1, :])
+    y_max = max(A.max(), A_crit.max()) * 1.1 + 0.5
+    caminho, recente, ponto = [], [], []
+    for m, (ax, d) in enumerate(zip(top, digits)):
+        ax.axhline(A_crit[m], color=COLORS[m], ls="--", lw=1)
+        ax.text(1.02, A_crit[m], "A*", color=COLORS[m], fontsize=8, va="bottom", ha="right")
+        ax.axvspan(0.5, 1.05, color=COLORS[m], alpha=0.06, lw=0)
+        caminho.append(ax.plot([], [], "-", color=COLORS[m], lw=0.8, alpha=0.25)[0])
+        recente.append(ax.plot([], [], "-", color=COLORS[m], lw=2.2)[0])
+        ponto.append(ax.plot([], [], "o", color=COLORS[m], ms=9, mec="k", mew=0.8)[0])
+        ax.set(xlim=(-0.03, 1.05), ylim=(-0.5, y_max), xlabel="a (fração acesa)",
+               title=f"memória {d} ({n[m]} neurônios)")
+        ax.grid(alpha=0.25)
+    top[0].set_ylabel("A (adaptação média, mV)")
+    for k, t0, t1 in ev:
+        ax_t.axvspan(t0, t1, color=COLORS[k], alpha=0.18, lw=0)
+    for m, d in enumerate(digits):
+        ax_t.plot(tb, a[m], color=COLORS[m], lw=1, alpha=0.35)
+    vivas = [ax_t.plot([], [], color=COLORS[m], lw=1.6, label=f"memória {d}")[0] for m, d in enumerate(digits)]
+    cursor = ax_t.axvline(0, color="k", lw=1)
+    ax_t.set(xlim=(0, T), ylim=(-0.03, 1.05), xlabel="tempo (s)", ylabel="a")
+    ax_t.legend(fontsize=8, ncol=M, loc="upper right")
+    title = fig.suptitle(titulo, fontsize=11)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+
+    def frame(f):
+        lo = max(0, f - rastro)
+        for m in range(M):
+            caminho[m].set_data(a[m, :f + 1], A[m, :f + 1])
+            recente[m].set_data(a[m, lo:f + 1], A[m, lo:f + 1])
+            ponto[m].set_data([a[m, f]], [A[m, f]])
+            vivas[m].set_data(tb[:f + 1], a[m, :f + 1])
+        cursor.set_xdata([tb[f]])
+        title.set_text(f"{titulo} · t = {1000 * tb[f]:.0f} ms")
+    return _save(fig, frame, nbins, path, fps, dpi=80)

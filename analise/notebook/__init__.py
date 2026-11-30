@@ -8,3 +8,4 @@ from .artigo import *        # noqa: F401,F403
 from .dinamica import *     # noqa: F401,F403
 from .mapas import *        # noqa: F401,F403
 from .mapas3d import *      # noqa: F401,F403
+from .figuras_artigo import *  # noqa: F401,F403

@@ -15,10 +15,11 @@ def _groups(xi):
     return np.where(on.sum(0) == 1, on.argmax(0), np.where(on.any(0), P, P + 1))
 
 
-def rest_raster(i, t, xi, T, events=(), digits=None, bg=None):
+def rest_raster(i, t, xi, T, events=(), digits=None, bg=None, ax=None):
     """Raster de um repouso: neurônios de uma memória só (cor da memória), de mais de uma (preto) e do fundo (cinza);
     os eventos de reativação sombreados na cor da memória reativada. bg = quantos neurônios do fundo mostrar (os
-    primeiros; padrão: todos), para as memórias, que são pequenas, não ficarem espremidas."""
+    primeiros; padrão: todos), para as memórias, que são pequenas, não ficarem espremidas. ax: desenha nesse eixo (um
+    painel de uma figura maior) em vez de criar a figura."""
     P, group = len(xi), _groups(xi)
     i, t = np.asarray(i, int), np.asarray(t, float)
     background = np.flatnonzero(group == P + 1)
@@ -30,7 +31,8 @@ def rest_raster(i, t, xi, T, events=(), digits=None, bg=None):
     row[kept[np.argsort(group[kept], kind="stable")]] = np.arange(len(kept))
     colors = np.array(COLORS[:P] + ["black", BACKGROUND])
     digits = digits if digits is not None else range(P)
-    fig, ax = plt.subplots(figsize=(12, 4))
+    novo = ax is None
+    fig, ax = plt.subplots(figsize=(12, 4)) if novo else (ax.figure, ax)
     for k, t0, t1 in events:
         ax.axvspan(t0, t1, color=COLORS[k], alpha=0.2, lw=0)
     sel = keep[i]
@@ -41,7 +43,8 @@ def rest_raster(i, t, xi, T, events=(), digits=None, bg=None):
     ax.set_yticks([row[kept][group[kept] == g].mean() for g in shown], [names[g] for g in shown])
     ax.set(xlim=(0, T), ylim=(len(kept), -1), xlabel="tempo (s)",
            title=f"repouso de {T:g} s: {len(t)} spikes, {len(events)} reativações (faixas na cor da memória)")
-    fig.tight_layout()
+    if novo:
+        fig.tight_layout()
     return fig
 
 
@@ -79,7 +82,9 @@ def forgetting_recall(test, classic, cov=None, design=None, simple=False):
         _cycle_curves(ax, cov, "m", "-.", "cov., " if simple else "clássica, cov, ", band=False)
     ax.axhline(0.5, color="gray", lw=0.8, ls=":")
     ax.text(0, 0.49, "lembrada (m ≥ 0,5)", ha="left", va="top", fontsize=8, color="gray")
-    ax.set(xlabel=r"ciclo ($c = c^0 \cdot 0{,}88^{\mathrm{ciclo}}$)", ylabel="m no teste (pista parcial)")
+    g1 = test[test.cycle == 1]
+    gamma = f"{(g1.c / g1.c0).mean():.2f}".replace(".", "{,}")               # c = c⁰·γ^ciclo
+    ax.set(xlabel=rf"ciclo ($c = c^0 \cdot {gamma}^{{\mathrm{{ciclo}}}}$)", ylabel="m no teste (pista parcial)")
     _mark_design(ax, design)
     ax.legend(fontsize=8, ncol=2, loc="lower left")
     fig.tight_layout()

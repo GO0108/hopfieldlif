@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hopfield LIF · reativação e esquecimento</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1f1f1c; --muted: #6b6a64; --line: #e3e1da;
+    --m0: #2a78d6; --m1: #eb6834; --m2: #1baf7a; --cue: #8e44ad; --inh: #b71c1c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; }
+  body { display: flex; flex-direction: column; padding: 14px 18px; gap: 12px; }
+  header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0 8px 0 0; font-weight: 650; letter-spacing: -0.01em; }
+  .grupo { display: flex; gap: 4px; background: #ebe9e2; padding: 4px; border-radius: 12px; }
+  .grupo button { border: 0; background: transparent; padding: 9px 14px; border-radius: 9px; font-size: 15px;
+    color: var(--muted); cursor: pointer; font-weight: 550; }
+  .grupo button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .btn { border: 1px solid var(--line); background: var(--card); padding: 9px 14px; border-radius: 10px; font-size: 15px;
+    cursor: pointer; font-weight: 550; color: var(--ink); }
+  .btn:hover { background: #fbfaf7; }
+  .btn.pri { background: var(--ink); color: #fff; border-color: var(--ink); min-width: 46px; }
+  .sp { flex: 1; }
+  label.ctl { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+  main { flex: 1; display: grid; grid-template-columns: 330px 330px 1fr; gap: 12px; min-height: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px;
+    display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .card h2 { font-size: 15px; margin: 0; font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .dica { font-size: 13px; color: var(--muted); line-height: 1.35; margin: 0; }
+  canvas { display: block; }
+  .linha { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 11px; font-size: 13.5px;
+    cursor: pointer; font-weight: 550; }
+  .chip i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .estado { font-size: 14px; color: var(--muted); min-height: 20px; }
+  .estado b { color: var(--ink); }
+  .barras { display: grid; grid-template-columns: 26px 1fr 48px; gap: 6px 8px; align-items: center; font-size: 14px; }
+  .barra { height: 12px; background: #efede7; border-radius: 6px; position: relative; overflow: hidden; }
+  .barra > span { position: absolute; top: 0; bottom: 0; left: 50%; border-radius: 6px; }
+  .barra::after { content: ""; position: absolute; left: 75%; top: -2px; bottom: -2px; border-left: 1px dashed #b9b7ae; }
+  .rec { display: flex; align-items: center; gap: 12px; }
+  .rec .txt { font-size: 15px; line-height: 1.35; }
+  .rec .txt b { font-size: 18px; }
+  .dir { display: grid; grid-template-rows: auto 1fr; gap: 12px; min-height: 0; }
+  .dir .baixo { display: grid; grid-template-columns: 300px 1fr; gap: 12px; min-height: 0; }
+  #forcas { display: none; align-items: center; gap: 10px; }
+  #forcas.on { display: flex; }
+  .forca { display: grid; grid-template-columns: repeat(3, 54px); gap: 6px; }
+  .forca div { font-size: 12px; text-align: center; color: var(--muted); }
+  .forca .tub { height: 44px; background: #efede7; border-radius: 6px; position: relative; overflow: hidden; }
+  .forca .tub span { position: absolute; bottom: 0; left: 0; right: 0; }
+  .forca .tub i { position: absolute; left: 0; right: 0; border-top: 2px dashed #444; }
+  input[type=range] { accent-color: var(--ink); }
+  .esconde { display: none !important; }
+  .card > * { flex-shrink: 0; }
+  #cansaco { grid-template-columns: 26px 1fr 66px; }
+  .mec { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hopfield LIF</h1>
+  <div class="grupo" id="abas">
+    <button data-m="pm">Clássica ±1</button>
+    <button data-m="cov">Clássica com covariância</button>
+    <button data-m="lif" class="on">Hopfield LIF</button>
+  </div>
+  <div class="grupo" id="modos">
+    <button data-v="pista" class="on">Pista</button>
+    <button data-v="repouso">Repouso (só ruído)</button>
+  </div>
+  <div class="grupo" id="forcaModo">
+    <button data-v="c1" class="on">Força c = 1</button>
+    <button data-v="esq">Esquecimento</button>
+  </div>
+  <div id="forcas">
+    <label class="ctl">ciclo <b id="cicloTxt">0</b>
+      <input type="range" id="ciclo" min="0" max="15" value="0" style="width:150px"></label>
+    <button class="btn" id="cicloPlay" title="avançar os ciclos sozinho">▶ ciclos</button>
+    <label class="ctl">s por ciclo <b id="tempoTxt">12</b>
+      <input type="range" id="tempoCiclo" min="3" max="30" value="12" style="width:90px" oninput="document.getElementById('tempoTxt').textContent=this.value"></label>
+    <div class="forca" id="forcaBarras"></div><span class="dica">- - - c₅₀ (metade das pistas recupera)</span>
+  </div>
+  <div class="sp"></div>
+  <label class="ctl">velocidade <input type="range" id="vel" min="0" max="4" step="1" value="2" style="width:90px"></label>
+  <button class="btn pri" id="play" title="espaço">❚❚</button>
+  <button class="btn" id="reiniciar" title="R">Reiniciar</button>
+  <button class="btn" id="cheia" title="F">⛶</button>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Pista</h2>
+    <canvas id="cvPista"></canvas>
+    <p class="dica">Clique ou arraste para pintar; começar num quadrado marcado apaga.</p>
+    <div class="linha" id="atalhos"></div>
+    <div class="estado" id="estado"></div>
+    <div id="ctlSigma" class="mec">
+      <label class="ctl">ruído σ <b id="sigmaTxt"></b></label>
+      <input type="range" id="sigma" min="0" max="8" step="1" value="3" style="width:100%">
+      <p class="dica" id="sigmaDica"></p>
+    </div>
+    <div id="ctlNu" class="mec">
+      <label class="ctl">ruído ν <b id="nuTxt"></b></label>
+      <input type="range" id="nu" min="0" max="8" step="1" value="3" style="width:100%">
+      <p class="dica" id="nuDica"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Rede agora</h2>
+    <canvas id="cvRede"></canvas>
+    <div class="rec"><canvas id="cvRec"></canvas><div class="txt" id="recTxt"></div></div>
+    <div class="barras" id="barras"></div>
+    <div id="ctlAdapt" class="mec">
+      <div class="grupo" id="adapt"><button data-v="1" class="on">Adaptação ligada</button><button data-v="0">desligada</button></div>
+      <div class="barras" id="cansaco"></div>
+      <p class="dica" style="margin-top:-4px">cansaço (adaptação A média) de cada memória</p>
+    </div>
+  </section>
+
+  <section class="dir">
+    <div class="card">
+      <h2 id="tituloMapa">Mapa de energia</h2>
+      <canvas id="cvMapa"></canvas>
+    </div>
+    <div class="baixo" id="painelLif">
+      <div class="card"><h2>Rede disparando</h2><canvas id="cvAnel"></canvas></div>
+      <div class="card"><h2>Disparos e reativações</h2><canvas id="cvRaster"></canvas></div>
+    </div>
+    <div class="card esconde" id="painelCla">
+      <h2>Energia ao longo das varreduras</h2><canvas id="cvEnergia"></canvas>
+    </div>
+  </section>
+</main>
+
+<script>/*MODELO*/</script>
+<script>const DADOS = /*DADOS*/;</script>
+<script>
+"use strict";
+const { Classica, LIF, metade, overlap } = Modelos;
+const D = DADOS, N = D.N, L = D.lado, CORES = D.cores, FUNDO = "#555555", APAGADO = "#e9e7e1";
+const VELS = [0.25, 0.5, 1, 2, 4];
+
+// ---------------------------------------------------------------- estado do app
+const S = {
+  modelo: "lif", modo: "pista", forca: "c1", ciclo: 0, rodando: true, cicloAuto: false, ultCiclo: 0,
+  pista: new Uint8Array(N), net: null, trilha: [], energia: [], amostra: 0, tempo: 0,
+};
+const c0 = D.fatores.map((f) => D.c50 * f / Math.pow(D.gamma, 8));
+const forcas = () => (S.forca === "c1" ? [1, 1, 1] : c0.map((c) => c * Math.pow(D.gamma, S.ciclo)));
+const mapaDe = (m) => D.mapas[m === "pm" ? "pm" : "cov"];
+
+// ---------------------------------------------------------------- canvas com alta resolução
+function prepara(cv, w, h) {
+  const r = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * r); cv.height = Math.round(h * r); cv.style.width = w + "px"; cv.style.height = h + "px";
+  const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return g;
+}
+const $ = (id) => document.getElementById(id);
+const grupo = new Int8Array(N).fill(-1);
+D.xi.forEach((x, k) => x.forEach((v, i) => { if (v > 0) grupo[i] = k; }));
+const mistura = (hex, a) => {                  // cor clara da memória (como nas figuras: 0,82 + 0,18·cor)
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return `rgb(${Math.round(255 * (1 - a) + r * a)},${Math.round(255 * (1 - a) + g * a)},${Math.round(255 * (1 - a) + b * a)})`;
+};
+
+// ---------------------------------------------------------------- criação dos modelos
+function novoModelo() {
+  const m = S.modelo;
+  S.net = m === "lif" ? new LIF(D.xi, 1 + Math.floor(Math.random() * 1e6)) : new Classica(D.xi, m, D.cov, 1 + Math.floor(Math.random() * 1e6));
+  S.net.setForca(forcas());
+  S.trilha = []; S.energia = []; S.hist = []; S.visitadas = new Set(); S.amostra = 0; S.tempo = 0;
+  if (m === "lif") { S.net.p.da = S.adapt ? 0.5 : 0; S.net.p.nu = NUS[+$("nu").value]; }
+  iniciaEstado();
+}
+function iniciaEstado() {
+  const net = S.net;
+  if (S.modelo === "lif") { net.reiniciar(); aplicaPista(); return; }
+  const s = new Int8Array(N).fill(-1);
+  let preso = null;
+  if (S.modo === "pista") { preso = new Uint8Array(N); for (let i = 0; i < N; i++) if (S.pista[i]) { s[i] = 1; preso[i] = 1; } }
+  net.reiniciar(s, preso); S.trilha = []; S.energia = []; S.hist = []; S.visitadas = new Set();
+}
+function aplicaPista() {                       // LIF: a corrente da pista segue o desenho, ao vivo
+  if (S.modelo !== "lif") return;
+  for (let i = 0; i < N; i++) S.net.pista[i] = S.modo === "pista" && S.pista[i] ? 1 : 0;
+}
+
+// ---------------------------------------------------------------- simulação por quadro
+function avanca() {
+  const net = S.net, vel = VELS[+$("vel").value];
+  if (S.modelo === "lif") {
+    const passos = Math.round(40 * vel);                 // 4 ms por quadro em 1× (≈ 4× mais lento que o real)
+    for (let q = 0; q < passos; q++) {
+      net.passo();
+      if (net.t % 40 === 0) amostraTrilha(net.estado(1).map((v) => v));
+    }
+    S.tempo = net.t * net.p.dt / 1000;
+  } else {
+    const sigma = S.modo === "repouso" ? sigmaAtual() : 0;
+    const upd = Math.max(1, Math.round(10 * vel));
+    for (let q = 0; q < upd; q++) {
+      net.passo(1, sigma);
+      if (++S.amostra % 14 === 0) { amostraTrilha(Array.from(net.s)); S.energia.push(net.energia(net.s)); const k = dominante(); S.hist.push(k); S.corrida = k >= 0 && k === S.ultK ? S.corrida + 1 : 1; S.ultK = k; if (k >= 0 && S.corrida >= 42) S.visitadas.add(k);  /* visita = a mesma memória por ≥ 3 varreduras */ if (S.energia.length > 400) { S.energia.shift(); S.hist.shift(); } }
+    }
+  }
+  if (S.forca === "esq" && S.cicloAuto) {
+    const agora = performance.now();
+    if (agora - S.ultCiclo > 1000 * +$("tempoCiclo").value) { S.ultCiclo = agora; mudaCiclo(Math.min(15, S.ciclo + 1)); if (S.ciclo >= 15) paraCiclos(); }
+  }
+}
+function amostraTrilha(s) {
+  const M = mapaDe(S.modelo), P = M.pcs;
+  let x = M.off[0], y = M.off[1];
+  for (let i = 0; i < N; i++) { x += P[i] * s[i]; y += P[N + i] * s[i]; }
+  S.trilha.push([x, y, dominante()]); if (S.trilha.length > 14) S.trilha.shift();
+}
+function mAtual() {
+  const net = S.net;
+  if (S.modelo === "lif") {
+    const s = net.estado(S.modo === "pista" ? 2 : 1), preso = S.modo === "pista" ? S.pista : null;
+    return D.xi.map((x) => overlap(s.map((v) => v > 0), x, preso));
+  }
+  return net.m();
+}
+function dominante() { const m = mAtual(); let k = -1, b = 0.5; m.forEach((v, j) => { if (v >= b) { b = v; k = j; } }); return k; }
+
+// ---------------------------------------------------------------- desenho
+let gPista, gRede, gRec, gMapa, gAnel, gRaster, gEnergia, celula, mapaImg = {};
+function layout() {
+  celula = 22;
+  gPista = prepara($("cvPista"), L * celula, L * celula);
+  gRede = prepara($("cvRede"), L * celula, L * celula);
+  gRec = prepara($("cvRec"), 112, 112);
+  const dir = document.querySelector(".dir").getBoundingClientRect();
+  const lif = S.modelo === "lif";
+  const hMapa = lif ? Math.max(220, dir.height * 0.5 - 50) : Math.max(260, dir.height * 0.66 - 50);
+  gMapa = prepara($("cvMapa"), dir.width - 30, hMapa);
+  const hBaixo = dir.height - hMapa - 125;
+  gAnel = prepara($("cvAnel"), 270, Math.max(200, hBaixo));
+  gRaster = prepara($("cvRaster"), Math.max(200, dir.width - 300 - 42), Math.max(200, hBaixo));
+  gEnergia = prepara($("cvEnergia"), dir.width - 30, Math.max(120, dir.height - hMapa - 120));
+  mapaImg = {};
+}
+function desenhaGrade(g, cor, borda) {
+  g.clearRect(0, 0, L * celula, L * celula);
+  for (let i = 0; i < N; i++) {
+    const x = (i % L) * celula, y = Math.floor(i / L) * celula;
+    g.fillStyle = cor(i); g.fillRect(x + 1, y + 1, celula - 2, celula - 2);
+    if (borda && borda(i)) { g.strokeStyle = "#8e44ad"; g.lineWidth = 2.5; g.strokeRect(x + 2, y + 2, celula - 4, celula - 4); }
+  }
+}
+function desenhaPista() {
+  desenhaGrade(gPista, (i) => (S.pista[i] ? "#8e44ad" : grupo[i] >= 0 ? mistura(CORES[grupo[i]], 0.16) : "#f3f2ee"));
+}
+function desenhaRede() {
+  let on, forte;
+  if (S.modelo === "lif") { on = S.net.estado(1).map((v) => v > 0); forte = S.net.binAtual; }
+  else on = Array.from(S.net.s, (v) => v > 0);
+  desenhaGrade(gRede, (i) => {
+    if (!on[i]) return grupo[i] >= 0 ? mistura(CORES[grupo[i]], 0.18) : APAGADO;
+    const c = grupo[i] >= 0 ? CORES[grupo[i]] : FUNDO;
+    return forte && !forte[i] ? mistura(c, 0.6) : c;
+  }, (i) => S.modo === "pista" && S.pista[i]);
+}
+function desenhaRecuperada(m) {
+  const k = dominante();
+  gRec.clearRect(0, 0, 112, 112);
+  gRec.fillStyle = "#f3f2ee"; gRec.fillRect(0, 0, 112, 112);
+  if (k >= 0) {
+    const im = D.imgs[k], n = parseInt(CORES[k].slice(1), 16), r = n >> 16, gg = (n >> 8) & 255, b = n & 255;
+    for (let i = 0; i < 784; i++) {
+      const a = im[i]; if (a < 0.05) continue;
+      gRec.fillStyle = `rgba(${r},${gg},${b},${a})`; gRec.fillRect((i % 28) * 4, Math.floor(i / 28) * 4, 4, 4);
+    }
+    $("recTxt").innerHTML = `Imagem recuperada<br><b style="color:${CORES[k]}">dígito ${D.digits[k]}</b><br>m = ${m[k].toFixed(2).replace(".", ",")}`;
+  } else {
+    gRec.fillStyle = "#b9b7ae"; gRec.font = "600 46px system-ui"; gRec.textAlign = "center"; gRec.fillText("?", 56, 72);
+    $("recTxt").innerHTML = `Imagem recuperada<br><b>nenhuma</b><br><span style="color:#6b6a64">nenhum m ≥ 0,5</span>`;
+  }
+  $("barras").innerHTML = m.map((v, j) => {
+    const w = Math.abs(v) * 50, left = v >= 0 ? 50 : 50 - w;
+    return `<b style="color:${CORES[j]}">${D.digits[j]}</b><div class="barra"><span style="left:${left}%;width:${w}%;background:${CORES[j]}"></span></div><span>${v.toFixed(2).replace(".", ",")}</span>`;
+  }).join("");
+}
+const VIRIDIS = [[68,1,84],[72,40,120],[62,74,137],[49,104,142],[38,130,142],[31,158,137],[53,183,121],[109,205,89],[180,222,44],[253,231,37]];
+function viridis(t) {
+  t = Math.min(1, Math.max(0, t)) * (VIRIDIS.length - 1); const i = Math.min(VIRIDIS.length - 2, Math.floor(t)), f = t - i;
+  return VIRIDIS[i].map((c, j) => Math.round(c + f * (VIRIDIS[i + 1][j] - c)));
+}
+// ---- mapa de energia em 3D (superfície desenhada no canvas; arraste para girar, duplo clique volta)
+const VISTA0 = { az: -0.55, el: 0.62 }, VISTA = Object.assign({}, VISTA0), supCache = {};
+let supImg = null, supChave = "";
+function escala(M) {                         // mesma escala para c = 1 e todos os ciclos: o esquecimento achata o relevo
+  if (!M._esc) { let lo = Infinity, hi = -Infinity; for (const Z of [M.Z, ...M.Zciclos]) for (const v of Z) if (v !== null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } M._esc = [lo, hi]; }
+  return M._esc;
+}
+function superficie(chave, M, Z) {
+  if (supCache[chave]) return supCache[chave];
+  const { nx, ny } = M, [lo, hi] = escala(M), Zf = Z.map((v) => v);
+  for (let volta = 0; volta < 80 && Zf.includes(null); volta++) {     // preenche fora da região só para a altura dos pontos
+    const nv = Zf.slice();
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      if (Zf[y * nx + x] !== null) continue; let s = 0, n = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < nx && yy < ny && Zf[yy * nx + xx] !== null) { s += Zf[yy * nx + xx]; n++; } }
+      if (n) nv[y * nx + x] = s / n;
+    }
+    Zf.splice(0, Zf.length, ...nv);
+  }
+  const x0 = M.xc[0], x1 = M.xc[nx - 1], y0 = M.yc[0], y1 = M.yc[ny - 1], span = Math.max(x1 - x0, y1 - y0);
+  const X = (x) => ((x - (x0 + x1) / 2) / span) * 2, Y = (y) => ((y - (y0 + y1) / 2) / span) * 2, Hz = (v) => ((v - lo) / (hi - lo)) * 0.75;
+  const pontos = [];                         // os vértices com dados, para enquadrar a câmera
+  for (let q = 0; q < Z.length; q += 3) if (Z[q] !== null) pontos.push([X(M.xc[q % nx]), Y(M.yc[Math.floor(q / nx)]), Hz(Z[q])]);
+  for (let q = 0; q < Z.length; q += 3) if (M.Z[q] !== null) pontos.push([X(M.xc[q % nx]), Y(M.yc[Math.floor(q / nx)]), 0.8]);
+  return (supCache[chave] = { Z, Zf, X, Y, Hz, x0, x1, y0, y1, pontos });
+}
+function alturaEm(sp, M, x, y) {             // energia (normalizada) no ponto do plano, interpolação bilinear
+  const gx = Math.min(M.nx - 1.001, Math.max(0, ((x - sp.x0) / (sp.x1 - sp.x0)) * (M.nx - 1)));
+  const gy = Math.min(M.ny - 1.001, Math.max(0, ((y - sp.y0) / (sp.y1 - sp.y0)) * (M.ny - 1)));
+  const i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j, Z = sp.Zf, n = M.nx;
+  const v = (1 - fx) * (1 - fy) * Z[j * n + i] + fx * (1 - fy) * Z[j * n + i + 1] + (1 - fx) * fy * Z[(j + 1) * n + i] + fx * fy * Z[(j + 1) * n + i + 1];
+  return sp.Hz(v);
+}
+function projetor(W, H, pontos) {
+  const ca = Math.cos(VISTA.az), sa = Math.sin(VISTA.az), ce = Math.cos(VISTA.el), se = Math.sin(VISTA.el);
+  const base = (X, Y, Zh) => { const xr = X * ca - Y * sa, yr = X * sa + Y * ca; return [xr, Zh * ce + yr * se, yr * ce - Zh * se]; };
+  let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;     // enquadra a região com dados
+  for (const [X, Y, Zh] of pontos) { const [u, v] = base(X, Y, Zh); a = Math.min(a, u); b = Math.max(b, u); c = Math.min(c, v); d = Math.max(d, v); }
+  const s = Math.min((W - 30) / (b - a), (H - 60) / (d - c)), cx = W / 2 - s * (a + b) / 2, cy = (H - 34) / 2 + s * (c + d) / 2;
+  return (X, Y, Zh) => { const [u, v, p] = base(X, Y, Zh); return [cx + s * u, cy - s * v, p]; };
+}
+function desenhaSuperficie(sp, M, W, H, pr) {
+  const r = window.devicePixelRatio || 1, cv = document.createElement("canvas"); cv.width = W * r; cv.height = H * r;
+  const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0);
+  const { nx, ny } = M, Z = sp.Z, quads = [], L3 = [0.35, -0.45, 0.82];
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const id = [j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i];
+    if (id.some((q) => Z[q] === null)) continue;
+    const P = id.map((q) => [sp.X(M.xc[q % nx]), sp.Y(M.yc[Math.floor(q / nx)]), sp.Hz(Z[q])]);
+    const u = [P[2][0] - P[0][0], P[2][1] - P[0][1], P[2][2] - P[0][2]], v = [P[3][0] - P[1][0], P[3][1] - P[1][1], P[3][2] - P[1][2]];
+    const nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], nl = Math.hypot(...nrm) || 1;
+    const luz = Math.abs(nrm[0] * L3[0] + nrm[1] * L3[1] + nrm[2] * L3[2]) / nl;
+    const S2 = P.map((p) => pr(p[0], p[1], p[2])), prof = (S2[0][2] + S2[1][2] + S2[2][2] + S2[3][2]) / 4;
+    const c = viridis((P[0][2] + P[1][2] + P[2][2] + P[3][2]) / 4 / 0.75), k = 0.55 + 0.45 * luz;
+    quads.push([prof, S2, `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`]);
+  }
+  quads.sort((a, b) => b[0] - a[0]);                               // do fundo para a frente
+  g.lineWidth = 0.6; g.lineJoin = "round";
+  for (const [, S2, cor] of quads) {
+    g.fillStyle = cor; g.strokeStyle = cor; g.beginPath();
+    g.moveTo(S2[0][0], S2[0][1]); for (let q = 1; q < 4; q++) g.lineTo(S2[q][0], S2[q][1]); g.closePath(); g.fill(); g.stroke();
+  }
+  return cv;
+}
+function desenhaMapa() {
+  const M = mapaDe(S.modelo), cv = $("cvMapa"), W = parseFloat(cv.style.width), H = parseFloat(cv.style.height);
+  const esq = S.forca === "esq", Z = esq ? M.Zciclos[S.ciclo] : M.Z;
+  const chave = (S.modelo === "pm" ? "pm" : "cov") + (esq ? S.ciclo : "c1");
+  const sp = superficie(chave, M, Z), pr = projetor(W, H, sp.pontos);
+  const vista = `${chave}|${VISTA.az.toFixed(3)}|${VISTA.el.toFixed(3)}|${W}|${H}`;
+  if (vista !== supChave) { supImg = desenhaSuperficie(sp, M, W, H, pr); supChave = vista; }
+  gMapa.clearRect(0, 0, W, H); gMapa.fillStyle = "#f3f2ee"; gMapa.fillRect(0, 0, W, H);
+  gMapa.drawImage(supImg, 0, 0, W, H);
+  const ponto = (x, y, sobe = 0.02) => pr(sp.X(x), sp.Y(y), alturaEm(sp, M, x, y) + sobe);
+  for (let k = 0; k < 3; k++) { const [a, b] = ponto(M.estrelas[2 * k], M.estrelas[2 * k + 1], 0.04); estrela(gMapa, a, b, 13, CORES[k]); }
+  const T = S.trilha;
+  for (let j = 1; j < T.length; j++) {
+    const p0 = ponto(T[j - 1][0], T[j - 1][1]), p1 = ponto(T[j][0], T[j][1]);
+    gMapa.strokeStyle = `rgba(255,255,255,${0.15 + 0.85 * j / T.length})`; gMapa.lineWidth = 2.5;
+    gMapa.beginPath(); gMapa.moveTo(p0[0], p0[1]); gMapa.lineTo(p1[0], p1[1]); gMapa.stroke();
+  }
+  if (T.length) {
+    const [x, y, k] = T[T.length - 1], [a, b] = ponto(x, y, 0.05);
+    gMapa.fillStyle = k >= 0 ? CORES[k] : "#ffffff"; gMapa.strokeStyle = "#111"; gMapa.lineWidth = 2;
+    gMapa.beginPath(); gMapa.arc(a, b, 9, 0, 2 * Math.PI); gMapa.fill(); gMapa.stroke();
+  }
+  const leg = "embaixo = energia baixa (vale) · ★ memórias · ● estado da rede · arraste para girar";
+  gMapa.font = "600 13px system-ui"; gMapa.textAlign = "left";
+  const wl = gMapa.measureText(leg).width;
+  gMapa.fillStyle = "rgba(255,255,255,.88)"; gMapa.fillRect(10, H - 32, wl + 16, 24);
+  gMapa.fillStyle = "#1f1f1c"; gMapa.fillText(leg, 18, H - 15);
+  $("tituloMapa").textContent = S.modelo === "lif" ? "Mapa de energia (estado da LIF no mapa da covariância)" : "Mapa de energia";
+}
+{ // girar o mapa com o mouse
+  const cvm = document.getElementById("cvMapa"); let arr = null;
+  cvm.style.cursor = "grab";
+  cvm.onpointerdown = (e) => { cvm.setPointerCapture(e.pointerId); arr = [e.clientX, e.clientY]; cvm.style.cursor = "grabbing"; };
+  cvm.onpointermove = (e) => {
+    if (!arr) return;
+    VISTA.az += (e.clientX - arr[0]) * 0.008; VISTA.el = Math.min(1.5, Math.max(0.12, VISTA.el + (e.clientY - arr[1]) * 0.006)); arr = [e.clientX, e.clientY];
+  };
+  cvm.onpointerup = cvm.onpointercancel = () => { arr = null; cvm.style.cursor = "grab"; };
+  cvm.ondblclick = () => Object.assign(VISTA, VISTA0);
+}
+function estrela(g, x, y, r, cor) {
+  g.beginPath();
+  for (let q = 0; q < 10; q++) { const a = -Math.PI / 2 + q * Math.PI / 5, rr = q % 2 ? r * 0.45 : r; g.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); }
+  g.closePath(); g.fillStyle = cor; g.fill(); g.strokeStyle = "#111"; g.lineWidth = 1.5; g.stroke();
+}
+// o anel: neurônios agrupados por memória; centro = inibição global
+const ordemAnel = Array.from({ length: N }, (_, i) => i).sort((a, b) => ((grupo[a] < 0 ? 9 : grupo[a]) - (grupo[b] < 0 ? 9 : grupo[b])) || a - b);
+const posAnel = new Array(N);
+ordemAnel.forEach((i, r) => { const a = -Math.PI / 2 + 2 * Math.PI * r / N; posAnel[i] = [Math.cos(a), Math.sin(a)]; });
+function desenhaAnel() {
+  const cv = $("cvAnel"), W = parseFloat(cv.style.width), H = parseFloat(cv.style.height), R = Math.min(W, H) / 2 - 16, cx = W / 2, cy = H / 2;
+  const net = S.net; gAnel.clearRect(0, 0, W, H);
+  gAnel.lineWidth = 0.6;
+  for (let k = 0; k < 3; k++) {                         // as sinapses dentro de cada memória
+    gAnel.strokeStyle = mistura(CORES[k], 0.25);
+    const mem = []; for (let i = 0; i < N; i++) if (grupo[i] === k) mem.push(i);
+    for (let a = 0; a < mem.length; a++) for (let b = a + 1; b < mem.length; b++) {
+      gAnel.beginPath(); gAnel.moveTo(cx + R * posAnel[mem[a]][0], cy + R * posAnel[mem[a]][1]); gAnel.lineTo(cx + R * posAnel[mem[b]][0], cy + R * posAnel[mem[b]][1]); gAnel.stroke();
+    }
+  }
+  const agora = net.binAtual, ant = net.bins[net.bins.length - 1];
+  let tot = 0; for (let i = 0; i < N; i++) tot += agora[i] + (ant ? ant[i] : 0);
+  gAnel.fillStyle = tot ? `rgba(183,28,28,${Math.min(0.95, 0.25 + tot / 60)})` : "#f4b6b6";
+  gAnel.beginPath(); gAnel.arc(cx, cy, Math.min(R * 0.45, 10 + Math.sqrt(tot) * 4), 0, 2 * Math.PI); gAnel.fill();
+  gAnel.fillStyle = "#fff"; gAnel.font = "600 11px system-ui"; gAnel.textAlign = "center"; gAnel.fillText("inibição", cx, cy + 4);
+  for (let i = 0; i < N; i++) {
+    const disparou = agora[i] > 0 || (ant && ant[i] > 0), [x, y] = posAnel[i];
+    gAnel.fillStyle = disparou ? (grupo[i] >= 0 ? CORES[grupo[i]] : FUNDO) : (grupo[i] >= 0 ? mistura(CORES[grupo[i]], 0.35) : "#cfcdc6");
+    gAnel.beginPath(); gAnel.arc(cx + R * x, cy + R * y, disparou ? 5.5 : 3, 0, 2 * Math.PI); gAnel.fill();
+  }
+}
+// o raster: memórias por cor e 40 neurônios do fundo; faixas = reativações
+const linhasRaster = (() => { const mem = ordemAnel.filter((i) => grupo[i] >= 0), bg = ordemAnel.filter((i) => grupo[i] < 0).slice(0, 40); return mem.concat(bg); })();
+const linhaDe = new Int16Array(N).fill(-1); linhasRaster.forEach((i, r) => (linhaDe[i] = r));
+function desenhaRaster() {
+  const cv = $("cvRaster"), W = parseFloat(cv.style.width), H = parseFloat(cv.style.height), net = S.net, janela = 3;
+  const tFim = net.t * net.p.dt / 1000, tIni = tFim - janela, sx = (t) => 40 + (t - tIni) / janela * (W - 46), dy = (H - 26) / linhasRaster.length;
+  gRaster.clearRect(0, 0, W, H);
+  for (const e of net.eventos) { if (e.fim < tIni) continue; gRaster.fillStyle = mistura(CORES[e.k], 0.2); gRaster.fillRect(sx(Math.max(e.ini, tIni)), 0, sx(e.fim) - sx(Math.max(e.ini, tIni)), H - 22); }
+  while (net.disparos.length && net.disparos[0][0] * net.p.dt / 1000 < tIni - 0.2) net.disparos.shift();
+  for (const [t, i] of net.disparos) {
+    const r = linhaDe[i]; if (r < 0) continue; const tt = t * net.p.dt / 1000; if (tt < tIni) continue;
+    gRaster.fillStyle = grupo[i] >= 0 ? CORES[grupo[i]] : "#8a8984"; gRaster.fillRect(sx(tt) - 0.8, r * dy, 1.8, Math.max(1.5, dy));
+  }
+  gRaster.fillStyle = "#6b6a64"; gRaster.font = "12px system-ui"; gRaster.textAlign = "right";
+  let r0 = 0; for (let k = 0; k < 3; k++) { const n = linhasRaster.filter((i) => grupo[i] === k).length; gRaster.fillStyle = CORES[k]; gRaster.fillText(D.digits[k], 30, (r0 + n / 2) * dy + 4); r0 += n; }
+  gRaster.fillStyle = "#8a8984"; gRaster.fillText("fundo", 36, (r0 + 20) * dy + 4);
+  gRaster.textAlign = "left"; gRaster.fillStyle = "#6b6a64";
+  gRaster.fillText(`t = ${tFim.toFixed(1).replace(".", ",")} s · últimos ${janela} s · ${net.eventos.length} reativações`, 40, H - 6);
+}
+function desenhaEnergia() {
+  const cv = $("cvEnergia"), W = parseFloat(cv.style.width), H = parseFloat(cv.style.height), E = S.energia;
+  gEnergia.clearRect(0, 0, W, H); if (E.length < 2) return;
+  const lo = Math.min(...E), hi = Math.max(...E) + 1e-9, bw = (W - 20) / 399;
+  S.hist.forEach((k, j) => { gEnergia.fillStyle = k >= 0 ? CORES[k] : "#e3e1da"; gEnergia.fillRect(10 + j * bw, 4, bw + 0.6, 18); });
+  gEnergia.fillStyle = "#1f1f1c"; gEnergia.font = "600 13px system-ui"; gEnergia.textAlign = "right";
+  gEnergia.fillText(`memória ocupada ao longo do tempo · visitadas: ${S.visitadas.size}`, W - 10, 38); gEnergia.textAlign = "left";
+  gEnergia.strokeStyle = "#1f1f1c"; gEnergia.lineWidth = 2; gEnergia.beginPath();
+  E.forEach((e, j) => { const x = 10 + j / 399 * (W - 20), y = 48 + (1 - (e - lo) / (hi - lo)) * (H - 76); j ? gEnergia.lineTo(x, y) : gEnergia.moveTo(x, y); });
+  gEnergia.stroke();
+  gEnergia.fillStyle = "#6b6a64"; gEnergia.font = "13px system-ui";
+  gEnergia.fillText(`E = ${E[E.length - 1].toFixed(2).replace(".", ",")}   ${S.modo === "pista" ? "(desce até um vale e para)" : "(o ruído tira a rede do vale às vezes)"}`, 10, H - 8);
+}
+function desenhaEstado() {
+  const net = S.net, f = forcas().map((c) => c.toFixed(2).replace(".", ",")).join(" · ");
+  let t;
+  if (S.modelo === "lif") {
+    t = `<b>${S.modo === "pista" ? "Com pista" : "Só ruído"}</b> · t = ${S.tempo.toFixed(1).replace(".", ",")} s · ${net.eventos.length} reativações · ${new Set(net.eventos.map((e) => e.k)).size} memórias`;
+    const A = [0, 0, 0], n = [0, 0, 0]; for (let i = 0; i < N; i++) if (grupo[i] >= 0) { A[grupo[i]] += net.A[i]; n[grupo[i]]++; }
+    $("cansaco").innerHTML = A.map((a, k) => { const v = a / n[k]; return `<b style="color:${CORES[k]}">${D.digits[k]}</b><div class="barra"><span style="left:0;width:${Math.min(100, v / 30 * 100)}%;background:${CORES[k]}"></span></div><span>${v.toFixed(1).replace(".", ",")} mV</span>`; }).join("");
+  } else t = `<b>${S.modo === "pista" ? "Recuperação com pista" : "Só ruído"}</b> · varredura ${net.varreduras}${net.parado ? " · <b>parou</b>" : ""} · memórias visitadas: ${S.visitadas.size}`;
+  $("estado").innerHTML = t + (S.forca === "esq" ? `<br>forças c (1 · 5 · 7): ${f}` : "");
+}
+function desenhaForcas() {
+  const c = forcas(), max = Math.max(1.3, ...c);
+  $("forcaBarras").innerHTML = c.map((v, k) => `<div><div class="tub"><span style="height:${v / max * 100}%;background:${CORES[k]}"></span><i style="bottom:${D.c50 / max * 100}%"></i></div>${D.digits[k]}: ${v.toFixed(2).replace(".", ",")}</div>`).join("");
+  $("cicloTxt").textContent = S.ciclo;
+}
+function quadro() {
+  requestAnimationFrame(quadro);              // agenda antes: um erro num quadro não congela o app
+  try {
+    if (S.rodando) avanca();
+    const m = mAtual();
+    desenhaRede(); desenhaRecuperada(m); desenhaMapa(); desenhaEstado();
+    if (S.modelo === "lif") { desenhaAnel(); desenhaRaster(); } else desenhaEnergia();
+  } catch (e) { console.error(e); }
+}
+
+// ---------------------------------------------------------------- interação
+function marca(grupoId, attr, valor) { document.querySelectorAll(`#${grupoId} button`).forEach((b) => b.classList.toggle("on", b.dataset[attr] === valor)); }
+// ruído das clássicas: múltiplos do σ favorável (na covariância, os mesmos níveis da varredura do trabalho)
+const SIG_MULT = [0, 0.2, 0.5, 1, 1.5, 2, 3, 4, 6];
+const sigmaAtual = () => D.sigma[S.modelo] * SIG_MULT[+$("sigma").value];
+function atualizaSigma() {
+  const k = +$("sigma").value, sg = sigmaAtual();
+  $("sigmaTxt").textContent = `${sg.toFixed(S.modelo === "cov" ? 4 : 2).replace(".", ",")} (${String(SIG_MULT[k]).replace(".", ",")}× o favorável)`;
+  $("sigmaDica").innerHTML = S.modelo !== "cov" ? "Só vale no Repouso. Suba e desça o ruído e veja se a rede troca de memória." :
+    k <= 2 ? "<b>Fraco:</b> não sai do silêncio (0% dos testes chegam a uma memória)." :
+    k <= 7 ? "<b>Médio:</b> cai numa memória e <b>fica nela</b> (100% chegam; só com ruído, 60 de 60 testes visitam uma memória só)." :
+             "<b>Forte:</b> o ruído destrói a memória (5% chegam, m ≈ 0,6). Não há σ que segure a memória e a faça pular.";
+  if (S.net && S.net.parado !== undefined) S.net.parado = false;
+}
+$("sigma").oninput = atualizaSigma;
+S.adapt = true;
+// ruído da LIF: a taxa ν das 100 fontes Poisson (0,5 mV cada); a média da entrada é C·J·τ·ν = ν mV
+const NUS = [0, 2, 4, 6, 8, 10, 12, 16, 24];
+function atualizaNu() {
+  const nu = NUS[+$("nu").value], v = 12 + nu;
+  $("nuTxt").textContent = `${nu} Hz${nu === 6 ? " (escolhido)" : ""} · potencial médio ${v} mV (limiar 20)`;
+  $("nuDica").innerHTML = nu <= 2 ? "<b>Fraco:</b> longe do limiar, a rede fica em silêncio." :
+    nu === 4 ? "<b>Pouco:</b> reativa raramente (54% dos repousos, 0,7 evento em 3 s)." :
+    nu === 6 ? "<b>Escolhido:</b> 2 mV abaixo do limiar; reativações separadas por silêncio, alterna (2,96 memórias em 3 s)." :
+    nu <= 12 ? "<b>No limiar:</b> mais eventos, quase sempre uma memória acesa." :
+    nu === 16 ? "<b>Acima do limiar:</b> sempre há uma memória acesa; as trocas ficam raras." :
+               "<b>Muito acima:</b> o ruído compensa o cansaço e a memória ativa trava; a inibição dela cala o resto.";
+  if (S.net instanceof LIF) S.net.p.nu = nu;
+}
+$("nu").oninput = atualizaNu;
+$("adapt").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return; S.adapt = b.dataset.v === "1"; marca("adapt", "v", b.dataset.v);
+  if (S.net instanceof LIF) S.net.p.da = S.adapt ? 0.5 : 0;
+};
+function atualizaPaineis() { $("ctlSigma").classList.toggle("esconde", S.modelo === "lif"); $("ctlAdapt").classList.toggle("esconde", S.modelo !== "lif"); $("ctlNu").classList.toggle("esconde", S.modelo !== "lif"); atualizaSigma(); atualizaNu(); }
+$("abas").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return; S.modelo = b.dataset.m; marca("abas", "m", S.modelo);
+  $("painelLif").classList.toggle("esconde", S.modelo !== "lif"); $("painelCla").classList.toggle("esconde", S.modelo === "lif");
+  layout(); novoModelo(); desenhaPista(); atualizaPaineis();
+};
+$("modos").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return; S.modo = b.dataset.v; marca("modos", "v", S.modo);
+  if (S.modelo === "lif") aplicaPista(); else iniciaEstado();
+};
+$("forcaModo").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return; S.forca = b.dataset.v; marca("forcaModo", "v", S.forca);
+  $("forcas").classList.toggle("on", S.forca === "esq"); paraCiclos(); layout(); desenhaPista(); mudaCiclo(S.forca === "esq" ? S.ciclo : 0);
+};
+function mudaCiclo(n) { S.ciclo = n; $("ciclo").value = n; S.net.setForca(forcas()); desenhaForcas(); if (S.modelo !== "lif") iniciaEstado(); }
+$("ciclo").oninput = (e) => mudaCiclo(+e.target.value);
+function paraCiclos() { S.cicloAuto = false; $("cicloPlay").textContent = "▶ ciclos"; }
+$("cicloPlay").onclick = () => {
+  if (S.cicloAuto) return paraCiclos();
+  if (S.ciclo >= 15) mudaCiclo(0);
+  S.cicloAuto = true; S.ultCiclo = performance.now(); $("cicloPlay").textContent = "❚❚ ciclos";
+};
+$("play").onclick = () => { S.rodando = !S.rodando; $("play").textContent = S.rodando ? "❚❚" : "▶"; };
+$("reiniciar").onclick = () => novoModelo();
+$("cheia").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+$("atalhos").innerHTML = D.digits.map((d, k) => `<button class="chip" data-k="${k}"><i style="background:${CORES[k]}"></i>metade do ${d}</button>`).join("") + `<button class="chip" id="limpar">Limpar</button>`;
+$("limpar").onclick = () => { S.pista.fill(0); desenhaPista(); pistaMudou(); };
+$("atalhos").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b || b.dataset.k === undefined) return;
+  S.pista.fill(0); for (const i of metade(D.xi[+b.dataset.k])) S.pista[i] = 1;
+  if (S.modo !== "pista") { S.modo = "pista"; marca("modos", "v", "pista"); }
+  desenhaPista(); pistaMudou();
+};
+function pistaMudou() { if (S.modelo === "lif") aplicaPista(); else if (S.modo === "pista") iniciaEstado(); }
+
+// pintar: só os quadrados por onde o mouse passa (sem pular quadrados num arrasto rápido); botão direito apaga
+let pintando = null, ultimo = null;
+const cv = $("cvPista");
+cv.oncontextmenu = (e) => e.preventDefault();
+function celulaDe(e) { const r = cv.getBoundingClientRect(); const x = Math.floor((e.clientX - r.left) / celula), y = Math.floor((e.clientY - r.top) / celula); return x >= 0 && y >= 0 && x < L && y < L ? [x, y] : null; }
+function pinta(c) { S.pista[c[1] * L + c[0]] = pintando; }
+function linha(a, b) {                       // as células entre a e b (Bresenham), uma por vez
+  let [x0, y0] = a; const [x1, y1] = b, dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (;;) { pinta([x0, y0]); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+}
+cv.onpointerdown = (e) => {
+  cv.setPointerCapture(e.pointerId); const c = celulaDe(e); if (!c) return;
+  pintando = e.button === 2 ? 0 : (S.pista[c[1] * L + c[0]] ? 0 : 1); ultimo = c;   // começar num quadrado pintado = apagar
+  if (pintando && S.modo !== "pista") { S.modo = "pista"; marca("modos", "v", "pista"); }
+  pinta(c); desenhaPista(); pistaMudou();
+};
+cv.onpointermove = (e) => {
+  if (pintando === null) return; const c = celulaDe(e);
+  if (!c || (c[0] === ultimo[0] && c[1] === ultimo[1])) return;
+  linha(ultimo, c); ultimo = c; desenhaPista(); pistaMudou();
+};
+cv.onpointerup = cv.onpointercancel = () => { pintando = null; };
+document.addEventListener("keydown", (e) => {
+  if (e.key === " ") { e.preventDefault(); $("play").click(); }
+  else if (e.key === "r" || e.key === "R") novoModelo();
+  else if (e.key === "f" || e.key === "F") $("cheia").click();
+  else if (["1", "2", "3"].includes(e.key)) document.querySelectorAll("#abas button")[+e.key - 1].click();
+});
+window.addEventListener("resize", () => { layout(); desenhaPista(); });
+
+// início: Hopfield LIF, com a metade do 5 como pista
+for (const i of metade(D.xi[1])) S.pista[i] = 1;
+$("painelCla").classList.add("esconde");
+layout(); novoModelo(); desenhaPista(); desenhaForcas(); atualizaPaineis();
+requestAnimationFrame(quadro);
+</script>
+</body>
+</html>

@@ -268,14 +268,20 @@ def fig_exploracao(df, escolhido=(360, 0.5, 0.5)):
         t = df[df.adapt == a].pivot_table("n_mem", index="k", columns="G")
         ax.imshow(t.values, cmap="Greens", vmin=0, vmax=3, origin="lower", aspect="auto")
         for (r, c), v in np.ndenumerate(t.values):
-            ax.text(c, r, f"{v:g}", ha="center", va="center", fontsize=9)
+            ax.text(c, r, f"{v:.1f}".replace(".", ",") if v % 1 else f"{v:g}", ha="center", va="center", fontsize=9,
+                    color="white" if v > 2.2 else "black")
+            if v == 3:                                                  # as três memórias em todas as sementes
+                ax.add_patch(plt.Rectangle((c - 0.5, r - 0.5), 1, 1, fill=False, ec="k", lw=1.6))
         ax.set(xticks=range(len(t.columns)), xticklabels=[f"{x:g}" for x in t.columns],
-               yticks=range(len(t.index)), yticklabels=[f"{y:g}" for y in t.index],
-               xlabel="ganho G (força das sinapses E→E)", title=f"adaptação $d_a$ = {num(a)} mV por disparo")
+               yticks=range(len(t.index)), yticklabels=[f"{y:g}".replace(".", ",") for y in t.index],
+               xlabel="ganho G", title=f"adaptação $d_a$ = {num(a)} mV")
         if a == escolhido[2]:
-            ax.plot(list(t.columns).index(escolhido[0]), list(t.index).index(escolhido[1]), "*", ms=22,
-                    mfc="none", mec="r", mew=2)
-    np.atleast_1d(axes)[0].set_ylabel("inibição global k\n(cada disparo tira k mV de todos)")
-    fig.suptitle("memórias com evento num repouso de 3 s (de 3)", fontsize=10)
+            ax.plot(list(t.columns).index(escolhido[0]) + 0.3, list(t.index).index(escolhido[1]) + 0.27, "*", ms=11,
+                    color="gold", mec="k", mew=0.6)                     # no canto da célula, sem cobrir o número
+    np.atleast_1d(axes)[0].set_ylabel("inibição global k (mV)")
+    n = df.seed.nunique() if "seed" in df else 1
+    nu = f", ν_ext = {df.nu.iloc[0]:g} Hz" if "nu" in df else ""
+    fig.suptitle(f"memórias com evento num repouso de 3 s (de 3; média de {n} sementes{nu})" if n > 1 else
+                 f"memórias com evento num repouso de 3 s (de 3{nu})", fontsize=10)
     fig.tight_layout()
     return fig

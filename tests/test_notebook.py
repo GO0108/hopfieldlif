@@ -177,3 +177,14 @@ def test_energia_das_assembleias_vale_barreira_e_figuras(data):
     assert len(nb.fig_plano_fase({"a": (*rede, 0.5)}, data.xi, data.digits, T=0.1).axes) == 1
     assert len(nb.fig_energia_1d(11, cs=(1.0, 0.3)).axes) == 1
 
+
+
+@pytest.mark.skipif(not (comum.RESULTS / "esquecimento" / "tables" / "test.csv").exists(), reason="sem o esquecimento")
+def test_tabela_gamma_reproduz_o_esquecimento_do_artigo():
+    """A linha γ = 0,90 é o esquecimento do artigo: c⁰ 0,65–1,21 e 0/12, 9/12, 12/12 lembradas; a figura tem um painel
+    por γ rodado."""
+    t = nb.tabela_gamma({0.90: "esquecimento"})
+    row = t.loc[0.90]
+    assert (row["c⁰ fraca"], row["c⁰ forte"]) == (0.65, 1.21)
+    assert row["lembradas (0,7 · 1 · 1,3)"] == "0/12 · 9/12 · 12/12"
+    assert len(nb.fig_gamma({0.90: "esquecimento"}).axes) == 1

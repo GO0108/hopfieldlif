@@ -15,8 +15,8 @@ from analise.graficos.base import COLORS
 
 from .comum import num
 
-__all__ = ["delta", "c_estrela", "energia", "atividade", "tabela_c_estrela", "fig_energia_1d", "fig_energia_2d",
-           "fig_plano_fase", "fig_regimes", "PARAMS"]
+__all__ = ["fig_entrada", "delta", "c_estrela", "energia", "atividade", "tabela_c_estrela", "fig_energia_1d", "fig_energia_2d",
+           "fig_plano_fase", "fig_regimes", "PARAMS", "linhas_fase", "fig_diagrama_fase"]
 
 def _params():
     """G, k, d_a, τ_a (s), C, J e ν_ext da rede final (configs/calibracao.json e a calibração)."""
@@ -158,13 +158,13 @@ def _regime(g):
         return 3                                                            # alterna
     if mem > 0:
         return 2                                                            # travada numa memória
-    return 1 if g.m.median() >= 0.5 else 0                                  # só com pista / sem vale
+    return 1 if g.m.median() >= 0.5 else 0                                  # só com pista / nem com pista
 
 
-REGIMES = ["sem vale (esquece)", "só com pista", "travada (1 memória)", "alterna"]
+REGIMES = ["nem com pista (esquece)", "só com pista", "travada (1 memória)", "alterna"]
 
 
-def fig_regimes(grade, nu, c50, factors=(0.7, 1.0, 1.3), gamma=0.88, cycles=8):
+def fig_regimes(grade, nu, c50, factors=(0.7, 1.0, 1.3), gamma=0.9, cycles=8):
     """Os regimes da grade da calibração ν_ext × c, com c₅₀ e o esquecimento (setas: c⁰ = c₅₀ f/γ⁸ → c₅₀ f, no ν
     escolhido)."""
     c0 = [c50 * f / gamma ** cycles for f in factors]
@@ -182,11 +182,131 @@ def fig_regimes(grade, nu, c50, factors=(0.7, 1.0, 1.3), gamma=0.88, cycles=8):
     for j, c in enumerate(c0):
         ax.annotate("", xy=(x + 0.15 * (j - 1), yc(c * gamma ** cycles)), xytext=(x + 0.15 * (j - 1), yc(c)),
                     arrowprops=dict(arrowstyle="->", color="k", lw=1.2))
+    ax.plot(x, yc(1.0), "*", ms=13, color="gold", mec="k", mew=0.8, zorder=5)  # o ponto escolhido (ν, c = 1)
     for j, name in enumerate(REGIMES):
         ax.plot([], [], "s", color=cmap(j), ms=10, label=name)
+    ax.plot([], [], "*", ms=11, color="gold", mec="k", mew=0.8, ls="none", label=f"escolhido (ν_ext = {nu:g} Hz, c = 1)")
     ax.plot([], [], "k-", marker=r"$\downarrow$", ls="none", label="esquecimento (c⁰ → ciclo 8)")
     ax.set(xticks=range(len(nus)), xticklabels=[f"{v:g}" for v in nus], yticks=range(len(cs)),
            yticklabels=[num(c) for c in cs], xlabel="ν_ext (Hz)", ylabel="força c", title="Regimes do repouso")
     ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.12, 1))
+    fig.tight_layout()
+    return fig
+
+
+FASES = ["sem reativação", "travada (1 memória)", "alterna", "lampejos (< 100 ms)"]
+FASE_CORES = ["#e0e0e0", "#fdae6b", "#41ab5d", "#c7b3e5"]
+
+
+def _fase(g):
+    """O regime de um ponto (c, d_a) pelas sementes: sem eventos, lampejos (eventos curtos), travada ou alterna."""
+    mem = g.memorias.mean()
+    if mem < 0.5:
+        return 0
+    if g.duracao_ms.median() <= 100:
+        return 3
+    return 2 if mem >= 1.5 else 1
+
+
+def linhas_fase(das, r_on, n_lock, n_vale, T_min=0.075, p=None):
+    """As fronteiras do modelo reduzido no plano (d_a, c). A adaptação de uma memória acesa a r_on disparos/s tende a
+    A_on = d_a r_on τ_a; ela apaga quando A chega a A* = n (G c/N − k) − Δ. Daí:
+      c* (o vale existe):        A* > 0                          → c = (Δ/n + k) N/G
+      trava:                     A_on < A*                       → c = ((A_on + Δ)/n + k) N/G
+      lampejo (< T_min):         A(T_min) = A_on (1 − e^(−T/τ_a)) > A*  → c = ((A_on (1 − e^(−T/τ_a)) + Δ)/n + k) N/G"""
+    p = p or PARAMS
+    d, r = np.asarray(das, float), np.asarray(r_on, float)
+    A_on = d * r * p["tau_a"]
+    c_de = lambda A, n: ((A + delta()) / n + p["k"]) * p["N"] / p["G"]
+    return dict(vale=np.full_like(d, c_de(0, n_vale)), trava=c_de(A_on, n_lock),
+                lampejo=c_de(A_on * (1 - np.exp(-T_min / p["tau_a"])), n_lock))
+
+
+def fig_diagrama_fase(df, xi, digits, c50=0.4, factors=(0.7, 1.0, 1.3), gamma=0.9, cycles=8,
+                      animadas=(0, 0.25, 0.5, 1.0, 2.0), escolhido=(0.5, 1.0)):
+    """Diagrama de fase força c × adaptação d_a (ν escolhido): cores = regime simulado (5 repousos por ponto), número =
+    memórias com evento por repouso; linhas = fronteiras do modelo reduzido (linhas_fase), com r_on medido; ★ = a rede
+    final; ○ = os d_a animados; setas = o esquecimento (c⁰ → ciclo 8) em d_a = 0,5."""
+    from matplotlib.colors import ListedColormap
+    lab = df.groupby(["c", "d_a"]).apply(_fase).unstack()
+    mem = df.groupby(["c", "d_a"]).memorias.mean().unstack()
+    cs, das = lab.index.to_numpy(), lab.columns.to_numpy()
+    xd = lambda v: np.interp(v, das, np.arange(len(das)))
+    def yc(v):                                   # c → posição na grade (linear entre as linhas; extrapola nas pontas)
+        v = np.asarray(v, float)
+        y = np.interp(v, cs, np.arange(len(cs)))
+        y = np.where(v < cs[0], (v - cs[0]) / (cs[1] - cs[0]), y)
+        return np.where(v > cs[-1], len(cs) - 1 + (v - cs[-1]) / (cs[-1] - cs[-2]), y)
+    fig, ax = plt.subplots(figsize=(8.2, 5.2))
+    cmap = ListedColormap(FASE_CORES)
+    ax.imshow(lab.to_numpy(), origin="lower", aspect="auto", cmap=cmap, vmin=-0.5, vmax=3.5,
+              extent=(-0.5, len(das) - 0.5, -0.5, len(cs) - 0.5))
+    for (r, c), v in np.ndenumerate(mem.to_numpy()):
+        ax.text(c, r, f"{v:.1f}".replace(".", ","), ha="center", va="center", fontsize=7, color="#333333")
+    # fronteiras teóricas, com a taxa de uma memória acesa medida em cada d_a
+    r_on = df.groupby("d_a").r_on.median().reindex(das).interpolate().bfill().ffill().to_numpy()
+    n = (np.asarray(xi) > 0).sum(1)
+    fino = np.linspace(das[0], das[-1], 300)
+    L = linhas_fase(fino, np.interp(fino, das, r_on), n_lock=n.max(), n_vale=n.min())
+    estilo = dict(vale=("k", ":", f"c* (o vale existe: recupera com pista; memória de {n.min()})"),
+                  trava=("#7f2704", "-", f"trava: A_on < A* (memória de {n.max()})"),
+                  lampejo=("#54278f", "--", "lampejo: A chega a A* em < 75 ms"))
+    for key, (cor, ls, nome) in estilo.items():
+        ax.plot(xd(fino), yc(L[key]), color=cor, ls=ls, lw=2, label=nome)
+    # a rede final, os d_a animados e o esquecimento
+    for d in animadas:
+        ax.plot(xd(d), yc(1.0), "o", mfc="none", mec="k", ms=13, mew=1.3)
+    ax.plot(xd(escolhido[0]), yc(escolhido[1]), "*", color="gold", mec="k", ms=17, zorder=6, label="rede final")
+    for j, f in enumerate(factors):
+        x0 = xd(escolhido[0]) + 0.22 * (j - 1)
+        c0 = c50 * f / gamma ** cycles
+        ax.annotate("", xy=(x0, yc(c50 * f)), xytext=(x0, yc(c0)), arrowprops=dict(arrowstyle="->", color="k", lw=1.2))
+    ax.plot([], [], "o", mfc="none", mec="k", ms=9, ls="none", label="d_a animados (c = 1)")
+    ax.plot([], [], "k", marker=r"$\downarrow$", ls="none", ms=10, label="esquecimento (c⁰ → ciclo 8)")
+    for j, name in enumerate(FASES):
+        ax.plot([], [], "s", color=FASE_CORES[j], ms=10, label=name)
+    ax.set(xticks=range(len(das)), xticklabels=[f"{v:g}".replace(".", ",") for v in das],
+           yticks=range(len(cs)), yticklabels=[num(c) for c in cs], xlim=(-0.5, len(das) - 0.5),
+           ylim=(-0.5, len(cs) - 0.5), xlabel="adaptação d_a (mV)", ylabel="força c (as três memórias)",
+           title=f"Diagrama de fase da rede final (ν_ext = {PARAMS['nu']:g} Hz); número: memórias com evento por repouso")
+    ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1), frameon=False)
+    fig.tight_layout()
+    return fig
+
+
+def fig_entrada(df, u_rest=12.0, theta=20.0, escolhida=(100, 0.5, 6.0)):
+    """Por que 100 fontes de 0,5 mV. (a) O potencial de um neurônio sem a rede (aproximação gaussiana: média
+    u_rest + C·J·τ·ν, desvio σ_V = J·√(C·ν·τ/2)) com a mesma média de entrada (6 mV) para cada (C, J_ext): só a
+    nossa flutuação alcança o limiar. (b) Eventos de reativação da rede final por repouso de 3 s, pela média da
+    entrada; tracejado: a média que leva o potencial ao limiar."""
+    g_ = lambda x: f"{x:g}".replace(".", ",")
+    cores = {(100, 0.5): "C0", (1000, 0.05): "C1", (1000, 0.1): "C2"}
+    nome = lambda C, J: f"{C} fontes × {g_(J)} mV" + (" (Brunel 2000)" if (C, J) == (1000, 0.1) else
+                                                         " (nossa)" if (C, J) == escolhida[:2] else "")
+    fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.8))
+    u = np.linspace(14, 22, 400)
+    C0, J0, mu0 = escolhida
+    for (C, J), cor in cores.items():
+        nu = mu0 / (C * J * 0.02)
+        sd = J * np.sqrt(C * nu * 0.02 / 2)
+        dens = np.exp(-0.5 * ((u - u_rest - mu0) / sd) ** 2) / (sd * np.sqrt(2 * np.pi))
+        a.plot(u, dens, c=cor, label=f"{nome(C, J)}: σ_V = {num(sd)} mV")
+        a.fill_between(u, dens, where=u >= theta, color=cor, alpha=0.3, lw=0)
+    a.axvline(theta, c="k", ls="--", lw=1)
+    a.text(theta, a.get_ylim()[1] * 0.95, " limiar", va="top", fontsize=8)
+    a.set(xlabel="potencial sem a rede (mV)", ylabel="densidade", yticks=[],
+          title=f"(a) mesma média ({g_(u_rest + mu0)} mV), flutuações diferentes")
+    a.legend(fontsize=7, loc="upper left", frameon=False)
+    g = df.groupby(["C", "J", "media"]).mean(numeric_only=True).reset_index()
+    for (C, J), cor in cores.items():
+        d = g[(g.C == C) & (g.J == J)]
+        b.plot(d.media, d.eventos, "o-", c=cor, label=nome(C, J))
+    b.axvline(theta - u_rest, c="k", ls="--", lw=1)
+    b.text(theta - u_rest, b.get_ylim()[1] * 0.95, " média no limiar", va="top", fontsize=8)
+    b.plot([mu0], [g[(g.C == C0) & (g.J == J0) & (g.media == mu0)].eventos.iloc[0]], "*", ms=14, c="C0", mec="k",
+           label=f"escolhida (ν_ext = {g_(mu0 / (C0 * J0 * 0.02))} Hz)")
+    b.set(xlabel="média da entrada C·J_ext·τ_m·ν_ext (mV)", ylabel="eventos por repouso de 3 s",
+          title="(b) reativação da rede final (c = 1, 3 sementes)")
+    b.legend(fontsize=7, loc="upper left", frameon=False)
     fig.tight_layout()
     return fig

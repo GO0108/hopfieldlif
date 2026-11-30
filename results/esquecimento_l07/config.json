@@ -1,0 +1,92 @@
+{
+  "data": {
+    "digits": [
+      1,
+      5,
+      7
+    ],
+    "threshold": 0.7,
+    "disjoint": true,
+    "path": "data/mnist.npz",
+    "seed": 2,
+    "n_cand": 2000,
+    "steps": 30000
+  },
+  "cue": {
+    "fraction": 0.5,
+    "seed": 1
+  },
+  "vanilla": {
+    "max_sweeps": 20
+  },
+  "lif": {
+    "sigma": 0,
+    "gain": 360,
+    "mu": 12,
+    "tau": 20,
+    "threshold": 20,
+    "reset": 10,
+    "refractory": 2,
+    "delay": 1.5,
+    "cue_amp": 1.2,
+    "t_cue": 0.1,
+    "T": 0.3,
+    "readout_window": 0.1,
+    "readout_spikes": 2,
+    "bin_s": 0.025,
+    "dt": 0.1,
+    "adapt": 0.5,
+    "tau_a": 300,
+    "rule": "hebb01",
+    "w_glob": 0.5
+  },
+  "output": {
+    "results_dir": "results"
+  },
+  "metrics": {
+    "bin": 0.025,
+    "thr": 0.5,
+    "min_bins": 3,
+    "margin": 0.0,
+    "delta": 0.01
+  },
+  "name": "esquecimento_l07",
+  "protocol": "cycles",
+  "ext": {
+    "C": 100,
+    "J": 0.5,
+    "rate": 0
+  },
+  "cycles": {
+    "calibration": "calibracao_l07",
+    "seeds": [
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111
+    ],
+    "factors": [
+      0.7,
+      1.0,
+      1.3
+    ],
+    "gamma": 0.9,
+    "n": 9,
+    "rests": 1,
+    "rest_s": 3.0,
+    "tests": 4,
+    "tests_last": 8,
+    "workers": 4,
+    "noise": "nu_ext",
+    "value": 6.0,
+    "c50": 0.46923076923076923
+  }
+}

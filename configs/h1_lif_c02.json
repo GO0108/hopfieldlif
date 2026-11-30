@@ -1,0 +1,14 @@
+{
+  "name": "h1_lif_c02",
+  "protocol": "lif_noise",
+  "lif_noise": {
+    "from": "esquecimento",
+    "c": 0.2,
+    "rests": 4,
+    "rest_s": 3.0,
+    "workers": 4,
+    "poisson": [
+      6
+    ]
+  }
+}

@@ -55,19 +55,25 @@ def forgetting_view(seed=101, esq=ESQ, cycles=(0, 2, 4, 6, 8), m_mean=False):
     return forgetting_grid({c: cycle_test(cfg, seed, c) for c in cycles}, data.digits, m_mean=means)
 
 
-def noise_view(seed=101, sweeps=120, esq=ESQ, legend_out=False):
-    """Fig. 5: o teste de H1 na rede `seed` (forças do ciclo 0): o repouso da LIF com a sua entrada Poisson e o 1º
-    sorteio de cada clássica (±1 e covariância) com ruído gaussiano no σ mais favorável a ela."""
+def noise_view(seed=101, sweeps=120, esq=ESQ, legend_out=False, c=None):
+    """Fig. 5: o teste de H1 só com ruído: o repouso da LIF com a sua entrada Poisson e o 1º sorteio de cada clássica
+    (±1 e covariância) com ruído gaussiano no σ mais favorável a ela. Com `c` (H1 no modelo calibrado), todas as
+    forças = c e a LIF é o repouso da rede final (Fig. 1); sem `c`, as forças do ciclo 0 da rede `seed` do esquecimento."""
     from .tabelas import sigma_favoravel
     cfg, data, cells, ev = _network(seed, esq)
     T = cfg["cycles"]["rest_s"]
-    i, t = cycle_rest(cfg, seed, 0)
-    c0 = pd.read_csv(RESULTS / esq / "tables" / "rest.csv").query("seed == @seed and cycle == 0").sort_values("mem").c0.to_numpy()
+    if c is None:
+        i, t = cycle_rest(cfg, seed, 0)
+        forcas = pd.read_csv(RESULTS / esq / "tables" / "rest.csv").query("seed == @seed and cycle == 0").sort_values("mem").c0.to_numpy()
+    else:
+        from .simulacoes import rede_final
+        rede = rede_final()
+        i, t, forcas = rede["i"], rede["t"], np.full(len(data.xi), float(c))
     classicas = []
     for name, Net in (("clássica ±1", Hopfield), ("clássica com covariância", HopfieldCov)):
-        sigma = sigma_favoravel(name)
+        sigma = sigma_favoravel(name, c1=c is not None)
         net = Net(data.xi)
-        net.set_strength(c0)
+        net.set_strength(forcas)
         states = net.noise_rest(sweeps, sigma, seed_of("ruido_classica", seed, sigma, 0))
         m_cls = np.array([[overlap(s, x) for s in states] for x in data.xi])
         classicas.append((name, m_cls, pattern_events(m_cls, ev["thr"], 3), sigma))

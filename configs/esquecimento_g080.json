@@ -1,0 +1,45 @@
+{
+  "name": "esquecimento_g080",
+  "protocol": "cycles",
+  "lif": {
+    "gain": 360,
+    "sigma": 0,
+    "adapt": 0.5,
+    "rule": "hebb01",
+    "w_glob": 0.5
+  },
+  "ext": {
+    "C": 100,
+    "J": 0.5,
+    "rate": 0
+  },
+  "cycles": {
+    "calibration": "calibracao",
+    "seeds": [
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111
+    ],
+    "factors": [
+      0.7,
+      1.0,
+      1.3
+    ],
+    "gamma": 0.8,
+    "n": 9,
+    "rests": 1,
+    "rest_s": 3.0,
+    "tests": 4,
+    "tests_last": 8,
+    "workers": 4
+  }
+}
