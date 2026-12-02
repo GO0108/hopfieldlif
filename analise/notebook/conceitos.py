@@ -268,7 +268,7 @@ def fig_exploracao(df, escolhido=(360, 0.5, 0.5)):
         t = df[df.adapt == a].pivot_table("n_mem", index="k", columns="G")
         ax.imshow(t.values, cmap="Greens", vmin=0, vmax=3, origin="lower", aspect="auto")
         for (r, c), v in np.ndenumerate(t.values):
-            ax.text(c, r, f"{v:.1f}".replace(".", ",") if v % 1 else f"{v:g}", ha="center", va="center", fontsize=9,
+            ax.text(c, r, f"{round(v)}", ha="center", va="center", fontsize=9,    # média arredondada (como no artigo)
                     color="white" if v > 2.2 else "black")
             if v == 3:                                                  # as três memórias em todas as sementes
                 ax.add_patch(plt.Rectangle((c - 0.5, r - 0.5), 1, 1, fill=False, ec="k", lw=1.6))

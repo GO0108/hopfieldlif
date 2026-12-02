@@ -82,6 +82,43 @@ def tabela_adaptacao(das=DAS, seeds=range(1, 6), T=3.0):
     return out.round(2)
 
 
+ATRASOS = (0, 0.1, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0)
+
+
+def tabela_atraso(atrasos=ATRASOS, seeds=range(1, 6), T=3.0):
+    """A rede final com outros atrasos sinápticos d (ms): por d, a média em `seeds` repousos de T s dos eventos, das
+    memórias distintas com evento, da fração do repouso na memória mais longa, das taxas das memórias e do fundo, e o
+    m médio de um teste com pista (metade de cima) por memória. Guardada em results/guia/ (roda uma vez)."""
+    from evaluator import Evaluator, event_times, overlap
+    def make():
+        cfg = load_config(resolve("configs/calibracao.json"))
+        xi = Data(**cfg["data"]).xi
+        cells = [np.flatnonzero(x > 0) for x in xi]
+        mem, bg = np.concatenate(cells), np.flatnonzero((xi < 0).all(0))
+        rows = []
+        for d in atrasos:
+            VARIANTES[f"d = {d:g} ms"] = dict(delay=d)
+            net = _rede(f"d = {d:g} ms")
+            for s in seeds:
+                i, t = net.rest(T, seed=s)
+                ev = event_times(i, t, cells, T, n=xi.shape[1])
+                por_mem = [sum(b - a for k, a, b in ev if k == m) for m in range(len(xi))]
+                m = [overlap(net.test(cue, clamp, seed=s), x, clamp)
+                     for x in xi for cue, clamp in [Evaluator.half(x)]]
+                rows.append(dict(d=d, seed=s, eventos=len(ev), memorias=len({k for k, _, _ in ev}),
+                                 mais_longa=max(por_mem) / T, taxa=np.isin(i, mem).sum() / len(mem) / T,
+                                 fundo=np.isin(i, bg).sum() / len(bg) / T, m=np.mean(m)))
+        return pd.DataFrame(rows)
+    df = cached_frame(CACHE / "atraso.csv", make)
+    out = df.groupby("d").agg(eventos=("eventos", "mean"), memorias=("memorias", "mean"),
+                              mais_longa=("mais_longa", "mean"), taxa=("taxa", "mean"), fundo=("fundo", "mean"),
+                              m=("m", "mean"))
+    out.index.name = "atraso d (ms)"
+    out.columns = ["eventos / 3 s", "memórias distintas", "fração do repouso na memória dominante",
+                   "taxa das memórias (disparos/s)", "taxa do fundo (disparos/s)", "m com pista"]
+    return out.round(2)
+
+
 FASE_C = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.25, 1.5, 2.0)
 
 
@@ -124,6 +161,8 @@ def _rede(variante):
     data, L = Data(**cfg["data"]), cfg["lif"]
     lif = {k: v for k, v in cfg["lif"].items() if k not in ("sigma", "gain", "adapt", "rule", "w_glob")}
     p = {**dict(rule=L["rule"], gain=L["gain"], adapt=L["adapt"], rate=_nu(), w_glob=L["w_glob"]), **VARIANTES[variante]}
+    lif.update({k: v for k, v in VARIANTES[variante].items()
+                if k not in ("rule", "gain", "adapt", "rate", "w_glob")})                # outros parâmetros (ex.: o atraso d)
     return HopfieldLIF.from_patterns(data.xi, rule=p["rule"], gain=p["gain"], ext={**cfg["ext"], "rate": p["rate"]},
                                      adapt=p["adapt"], w_glob=p["w_glob"], **lif)
 
