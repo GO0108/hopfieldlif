@@ -2,7 +2,7 @@
 como no app da apresentação: a rede 14×14 disparando, a saída (a imagem da memória que está acesa e o m de cada uma)
 e o mapa de energia em 3D (o estado da LIF projetado no mapa da covariância, como em app/apresentacao.html).
 
-Uso (de final/):  python app/gif_readme.py   →  docs/reativacao.gif   (≈ 1 min; o mapa vem de app/dados.json)"""
+Uso (de final/):  python app/gif_readme.py   →  results/animacoes/readme.gif   (≈ 1 min; o mapa vem de app/dados.json)"""
 import json
 import sys
 from pathlib import Path
@@ -21,8 +21,8 @@ from scipy.interpolate import RegularGridInterpolator              # noqa: E402
 from analise.notebook.simulacoes import _rede                     # noqa: E402
 from evaluator import overlap_bins                                 # noqa: E402
 
-T, SEED, BIN, JANELA = 6.0, 1, 0.025, 2      # repouso de 6 s; um quadro a cada 25 ms; aceso = disparou nos últimos 2 bins
-SAIDA = AQUI.parent / "docs" / "reativacao.gif"
+T, SEED, BIN, JANELA = 2.0, 1, 0.025, 2      # repouso de 2 s (passa pelas 3 memórias); um quadro a cada 25 ms; aceso = disparou nos últimos 2 bins
+SAIDA = AQUI.parent / "results" / "animacoes" / "readme.gif"
 FUNDO = "#f3f2ee"
 
 
