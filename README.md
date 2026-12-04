@@ -1,5 +1,12 @@
 # Hopfield clássica × Hopfield LIF: reativação, esquecimento e sincronia
 
+![A Hopfield LIF em repouso, só com ruído, reativando as memórias 1, 5 e 7](docs/reativacao.gif)
+
+*A rede final em repouso (6 s, só ruído Poisson, sem pista). À esquerda, os neurônios que dispararam nos últimos
+50 ms, na cor da memória a que pertencem (cinza: fundo). No meio, a memória recuperada (m ≥ 0,5) e o m de cada uma.
+À direita, o mapa de energia em 3D: as estrelas são as memórias e a bola é o estado da rede, projetado no mapa da
+clássica com covariância (ilustração: a LIF não tem energia própria). Gerado por `python app/gif_readme.py`.*
+
 Três memórias (dígitos 1, 5 e 7 do MNIST, 14×14, sem pixels em comum) numa Hopfield clássica e numa Hopfield com
 neurônios LIF (Brian2). As memórias enfraquecem em ciclos; a cada ciclo medimos o repouso (reativações, taxa,
 sincronia) e a recuperação com pista, e testamos H1–H3. Complemento do artigo, seção a seção: `TrabalhoFinal.ipynb`.
