@@ -1,6 +1,6 @@
 """GIF do README: a rede final (Hopfield LIF) em repouso, só com ruído, reativando as memórias sozinha. Copia o desenho
-de app/apresentacao.html: o anel de neurônios disparando (centro = inibição global), a imagem recuperada com as barras
-de m, e o mapa de energia em 3D (o estado da LIF no mapa da covariância), girando a partir do ângulo inicial do app.
+de app/apresentacao.html: o anel de neurônios disparando (centro = inibição global), a rede em grade 14×14 com as
+barras de overlap (m), e o mapa de energia em 3D (o estado da LIF no mapa da covariância), girando a partir do ângulo inicial do app.
 
 Uso (de final/):  python app/gif_readme.py   →  results/animacoes/readme.gif   (≈ 1 min; o mapa vem de app/dados.json)"""
 import json
@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt                                    # noqa: E402
 from matplotlib.animation import FuncAnimation, PillowWriter      # noqa: E402
 from matplotlib.collections import LineCollection, PolyCollection  # noqa: E402
 from matplotlib.colors import to_rgb                               # noqa: E402
-from matplotlib.patches import Circle, FancyBboxPatch, Polygon     # noqa: E402
+from matplotlib.patches import Circle, FancyBboxPatch, Polygon, Rectangle     # noqa: E402
 
 from analise.notebook.simulacoes import _rede                     # noqa: E402
 from evaluator import overlap                                      # noqa: E402
@@ -25,7 +25,7 @@ from evaluator import overlap                                      # noqa: E402
 T, SEED, BIN = 4.0, 1, 0.025                  # repouso de 4 s; um quadro por janela de 25 ms
 SAIDA = AQUI.parent / "results" / "animacoes" / "readme.gif"
 PAGINA, CARTAO, TINTA, MUDO = "#f3f2ee", "#ffffff", "#1f1f1c", "#6b6a64"
-FUNDO_N = "#555555"
+FUNDO_N, APAGADO = "#555555", "#e9e7e1"
 AZ0, EL = -0.55, 0.62                         # o ângulo inicial do app (VISTA0); gira uma volta no GIF
 VIRIDIS = np.array([[68, 1, 84], [72, 40, 120], [62, 74, 137], [49, 104, 142], [38, 130, 142], [31, 158, 137],
                     [53, 183, 121], [109, 205, 89], [180, 222, 44], [253, 231, 37]]) / 255
@@ -173,18 +173,21 @@ def main():
         a_anel.add_patch(b)
     tempo = a_anel.text(2, 2, "", fontsize=9.5, color=MUDO)
 
-    # ---- a imagem recuperada e as barras (como desenhaRecuperada)
-    a_rec = cartao(fig, (0.296, 0.02, 0.24, 0.88), "Imagem recuperada")
+    # ---- a rede em grade 14×14 e as barras de overlap (como desenhaRede e as barras do app)
+    a_rec = cartao(fig, (0.296, 0.02, 0.24, 0.88), "Rede agora (14 × 14)")
     a_rec.set(xlim=(0, 300), ylim=(0, 300), aspect="equal")
     a_rec.axis("off")
-    a_rec.add_patch(FancyBboxPatch((6, 160), 130, 130, boxstyle="round,pad=0,rounding_size=4", fc=PAGINA, ec="none", zorder=1))
-    img = a_rec.imshow(np.zeros((28, 28, 4)), extent=(6, 136, 160, 290), interpolation="nearest", zorder=2)
-    interrog = a_rec.text(71, 225, "?", fontsize=34, fontweight="bold", color="#b9b7ae", ha="center", va="center", zorder=3)
-    txt = [a_rec.text(148, y, "", fontsize=s, color=TINTA, va="center", fontweight=w)
-           for y, s, w in [(262, 10.5, "normal"), (232, 14, "bold"), (204, 10.5, "normal")]]
+    L, cel = D["lado"], 13.6
+    x0, y0 = 150 - L * cel / 2, 300
+    casas = []
+    for q in range(N):
+        r = Rectangle((x0 + (q % L) * cel + 0.6, y0 - (q // L + 1) * cel + 0.6), cel - 1.2, cel - 1.2, ec="none")
+        a_rec.add_patch(r)
+        casas.append(r)
+    a_rec.text(8, 98, "overlap (m)", fontsize=10.5, fontweight="bold", color=MUDO, va="center")
     cheias, valores = [], []
     for j in range(3):
-        y = 125 - j * 40
+        y = 76 - j * 23
         a_rec.text(8, y, str(digits[j]), fontsize=13, fontweight="bold", color=cores[j], va="center")
         a_rec.add_patch(FancyBboxPatch((32, y - 7), 200, 14, boxstyle="round,pad=0,rounding_size=7", fc="#efede7", ec="none"))
         a_rec.plot([182, 182], [y - 10, y + 10], color="#b9b7ae", ls=(0, (3, 2)), lw=1, zorder=3)   # m = 0,5
@@ -192,7 +195,7 @@ def main():
         a_rec.add_patch(c)
         cheias.append(c)
         valores.append(a_rec.text(242, y, "", fontsize=12, color=TINTA, va="center"))
-    a_rec.text(8, 18, "barras: m de cada memória · tracejado: m = 0,5", fontsize=8.5, color=MUDO)
+    a_rec.text(8, 2, "tracejado: m = 0,5 (memória recuperada)", fontsize=8.5, color=MUDO)
 
     # ---- o mapa de energia em 3D (como desenhaMapa), girando
     a_map = cartao(fig, (0.544, 0.02, 0.448, 0.88), "Mapa de energia (estado da LIF no mapa da covariância)")
@@ -231,23 +234,13 @@ def main():
         s = np.where(cont[max(0, f - 4): f + 1].sum(0) > 0, 1.0, -1.0)
         m = np.array([overlap(s, x) for x in xi])
         k = int(np.argmax(m)) if m.max() >= 0.5 else -1
-        if k >= 0:
-            rgba = np.zeros((28, 28, 4))
-            rgba[..., :3] = to_rgb(cores[k])
-            im = np.array(D["imgs"][k]).reshape(28, 28)
-            rgba[..., 3] = np.where(im < 0.05, 0, im)
-            img.set_data(rgba)
-            interrog.set_visible(False)
-            txt[1].set_text(f"dígito {digits[k]}")
-            txt[1].set_color(cores[k])
-            txt[2].set_text(f"m = {m[k]:.2f}".replace(".", ","))
-        else:
-            img.set_data(np.zeros((28, 28, 4)))
-            interrog.set_visible(True)
-            txt[1].set_text("nenhuma")
-            txt[1].set_color(TINTA)
-            txt[2].set_text("nenhum m ≥ 0,5")
-        txt[0].set_text("Imagem recuperada")
+        forte = cont[f] > 0                                       # disparou nesta janela de 25 ms
+        for q, r in enumerate(casas):
+            if s[q] > 0:
+                c = cores[grupo[q]] if grupo[q] >= 0 else FUNDO_N
+                r.set_facecolor(c if forte[q] else mistura(c, 0.6))
+            else:
+                r.set_facecolor(mistura(cores[grupo[q]], 0.18) if grupo[q] >= 0 else APAGADO)
         for j, (c, v) in enumerate(zip(cheias, m)):
             w = abs(v) * 100
             c.set_x(132 if v >= 0 else 132 - w)
