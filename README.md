@@ -99,19 +99,3 @@ Onde cada parte dos Métodos (`../paper/artigo_final.tex`) está implementada. A
 
 **De onde vêm os números do esquecimento.** c⁰ é calculado de trás para frente: no ciclo 8, c₈ = c₅₀·f = 0,28 / 0,40 / 0,52. c₅₀ = 0,40 é medido (calibração). Os fatores ±30% e o ciclo 8 são escolhas herdadas da v2; a calibração confirma que ficam fora da transição (m = 0,04 em c = 0,30; 0,92 em c = 0,50). Com γ = 0,90 (testado de 0,60 a 0,95, notebook 5.0), c⁰ = c₈ / 0,9⁸ = 0,65 / 0,93 / 1,21.
 
-## Ressalvas metodológicas
-
-Pontos que o código faz e que o artigo não detalha, ou que um revisor apontaria:
-
-- **Grade de G, k, d_a:** rodada com o ν da calibração (6 Hz) e 5 sementes; as três memórias reativam em todas as sementes em 11 das 60 combinações. O ponto escolhido dá 2,8 memórias em média (o 1 falha numa semente) e é vizinho de uma falha: G = 360 com d_a = 0,25 reativa 1,2 memória.
-- **Parâmetros e testes nas mesmas imagens:** a grade e a calibração usaram as 3 memórias dos testes. Por isso H1 é em parte consequência da construção.
-- **"Aceso" muda de definição:** no repouso, ≥ 1 disparo numa janela de 25 ms; no teste com pista, ≥ 2 disparos nos últimos 100 ms.
-- **Refratário:** a entrada Poisson e as sinapses continuam somando durante o período refratário (`model.py:153`).
-- **Trio de dígitos:** o critério "menos pixels em comum" não está no pipeline. O trio vem fixo na config; `results/dados/trios.csv` e `nb.trios()` só mostram a comparação.
-- **Critério de H3 frouxo:** o código dá H3 como apoiada se *qualquer* das duas diferenças (S − r ou S − c⁰) tiver IC acima de 0. Na Tab. 3, "H3 em 4 versões" junta 4 diferenças (S e χ contra r e c⁰) sem correção para comparações múltiplas. O mesmo vale para H2 (S, χ, R, r) e para as 7 versões.
-- **H2 na mesma força:** o código dá um veredicto único ("não apoiada"). O "não (S) / indicativa (R)" da Tab. 2 do artigo foi escrito à mão. O grupo tem só 12 memórias, e as esquecidas são todas do dígito 1 (o menor), então o efeito pode ser do tamanho.
-- **H2 é quase garantida pelo desenho:** o fator f decide o destino, e a força sozinha já separa (AUC 0,96).
-- **Referência de H1 desigual:** as clássicas rodam só com as forças do ciclo 0 e com o σ escolhido por rede, entre 9 níveis. A LIF usa os ciclos 0–2. A alternância da covariância tem só 5 sorteios por rede. A ±1 com memórias esparsas falha por construção.
-- **Covariância como referência justa:** κ = 0,3 (θ em `model.py`, `HopfieldCov`) põe o esquecimento do 5 e do 7 em c ≈ 0,40–0,43, perto do c₅₀ = 0,40 da LIF, mas o 1 é esquecido já em c ≈ 0,54. Por isso a comparação vale para a forma da curva (gradual × degraus), não para o momento do esquecimento. As clássicas não entram em H2/H3.
-- **Independência:** o IC de Clopper–Pearson de H1 trata os 36 repousos como independentes, mas eles vêm de 12 redes. O valor por rede (12/12, [0,74; 1]) também está no artigo.
-- **Pouca variabilidade:** as 12 redes diferem só na semente Poisson e na linha do quadrado latino; as 3 imagens são fixas.
